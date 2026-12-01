@@ -88,6 +88,8 @@ function rbs_core_pages() {
 
 [rbs_sizer mode="bangle"]
 
+[rbs_demo_steps tool="bangle"]
+
 <h2>How to measure your bangle size</h2>
 <h3>Method 1: Match a bangle you own</h3>
 <ol>

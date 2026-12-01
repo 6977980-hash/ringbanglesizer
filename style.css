@@ -5,7 +5,7 @@ Description:  GeneratePress child theme for ringbanglesizer.com. Adds the on-scr
 Author:       Ring Bangle Sizer
 Author URI:   https://ringbanglesizer.com
 Template:     generatepress
-Version:      0.21.3
+Version:      0.22.0
 Requires at least: 6.4
 Requires PHP: 7.4
 License:      GNU General Public License v2 or later
@@ -293,6 +293,19 @@ h2[id] { scroll-margin-top: 16px; }
 .rbs-fig { margin: 18px auto 24px; max-width: 520px; text-align: center; }
 .rbs-fig svg { display: block; width: 100%; height: auto; border: 1px solid #e5e7eb; border-radius: 12px; background: #fff; }
 .rbs-fig figcaption { margin-top: 8px; font-size: 14px; color: #4b5563; }
+
+/* Demo step pictures below the bangle / ring calculators ([rbs_demo_steps]) */
+.rbs-demo { margin: 28px 0 8px; }
+.rbs-demo-note { font-size: 15px; color: #4b5563; margin: 0 0 12px; }
+.rbs-demo-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.rbs-demo-fig { margin: 0; }
+.rbs-demo-fig a { display: block; border-radius: 14px; overflow: hidden; border: 1px solid #e5e7eb; background: #f6f3ec; }
+.rbs-demo-fig img { display: block; width: 100%; height: auto; }
+.rbs-demo-fig figcaption { margin-top: 8px; font-size: 14px; font-weight: 600; color: #374151; text-align: center; }
+@media (max-width: 600px) {
+	.rbs-demo-row { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 12px; padding-bottom: 8px; -webkit-overflow-scrolling: touch; }
+	.rbs-demo-fig { flex: 0 0 78%; scroll-snap-align: start; }
+}
 
 /* Sources and standards (inc/aeo.php) */
 .rbs-sources { margin: 32px 0 0; padding: 20px 22px; border: 1px solid #e5e7eb; border-radius: 14px; background: #fff; box-shadow: 0 1px 2px rgba(17, 24, 39, .04); font-size: 15px; line-height: 1.55; color: #374151; }
