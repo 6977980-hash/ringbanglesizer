@@ -9,6 +9,7 @@
  * [rbs_ring_table]                           – server-rendered ring conversion chart
  * [rbs_bangle_table]                         – server-rendered bangle chart
  * [rbs_cta mode="ring|bangle|bracelet"]      – link box to the tool page
+ * [rbs_demo_steps tool="bangle|ring"]     – illustrated how-to step images below the tool
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -416,3 +417,49 @@ function rbs_kids_growth_shortcode() {
 	return '<div class="rbs-widget rbs-growth"><noscript><p>Use the chart by age above.</p></noscript></div>';
 }
 add_shortcode( 'rbs_kids_growth', 'rbs_kids_growth_shortcode' );
+
+/* ---------------------------------------------------------------- demo step images */
+
+/**
+ * [rbs_demo_steps tool="bangle|ring"] – four illustrated "how to measure" pictures
+ * (real screenshots of the tool with drawn hand / card / bangle / ring). WebP files in
+ * assets/img/demo-steps/, 1080×1350 plus a 540×675 copy for small screens. Lazy-loaded with
+ * width/height set, so they add no layout shift.
+ */
+function rbs_demo_steps_shortcode( $atts ) {
+	$atts = shortcode_atts( array( 'tool' => 'bangle' ), $atts, 'rbs_demo_steps' );
+	$tool = 'ring' === $atts['tool'] ? 'ring' : 'bangle';
+	$sets = array(
+		'bangle' => array(
+			'title' => 'Bangle size calculator in pictures',
+			'items' => array(
+				array( 'bangle-step-1-calibrate', 'Step 1: Calibrate with a card', 'Phone showing the bangle size calculator calibration step, with a bank card held upright on the screen and its short side matched to the drawn card using the slider.' ),
+				array( 'bangle-step-2-match', 'Step 2: Match the inside edge', 'Phone showing a gold bangle placed on the on-screen circle, with the blue circle lined up with the inside edge of the bangle and the slider highlighted.' ),
+				array( 'bangle-step-3-result', 'Step 3: Read and save your size', 'Bangle size calculator result showing Size 2.6, 60.3 mm inside diameter, with the Save and Size card buttons highlighted.' ),
+				array( 'bangle-right-vs-wrong', 'Right vs wrong', 'Right and wrong ways to measure: circle on the inside edge of the bangle, not the outside edge; card held upright, not sideways.' ),
+			),
+		),
+		'ring'   => array(
+			'title' => 'Ring size calculator in pictures',
+			'items' => array(
+				array( 'ring-step-1-calibrate', 'Step 1: Calibrate with a card', 'Phone showing the ring size calculator calibration step, with a bank card held upright on the screen and its short side matched to the drawn card using the slider.' ),
+				array( 'ring-step-2-match', 'Step 2: Match a ring you own', 'Phone showing a gold ring placed on the on-screen circle, with the blue circle lined up with the inside edge of the ring and the result US 7 shown below.' ),
+				array( 'ring-step-3-result', 'Step 3: Read your size in any system', 'Ring size calculator result showing US 7, equal to UK N½, EU 54 and India 14, with the size system menu and Save button highlighted.' ),
+				array( 'ring-right-vs-wrong', 'Right vs wrong', 'Right and wrong ways to measure: circle on the inside edge of the ring, not the outside edge; ring lying flat on the screen, not tilted.' ),
+			),
+		),
+	);
+	$set  = $sets[ $tool ];
+	$base = RBS_URI . '/assets/img/demo-steps/';
+	$out  = '<section class="rbs-demo" aria-label="' . esc_attr( $set['title'] ) . '"><h2>' . esc_html( $set['title'] ) . '</h2>';
+	$out .= '<p class="rbs-demo-note">Demo pictures of how the tool works. Tap a picture to open it full size.</p><div class="rbs-demo-row">';
+	foreach ( $set['items'] as $it ) {
+		$full = $base . $it[0] . '.webp';
+		$out .= '<figure class="rbs-demo-fig"><a href="' . esc_url( $full ) . '" target="_blank" rel="noopener">'
+			. '<img src="' . esc_url( $full ) . '" srcset="' . esc_url( $base . $it[0] . '-540.webp' ) . ' 540w, ' . esc_url( $full ) . ' 1080w"'
+			. ' sizes="(max-width: 600px) 78vw, 340px" width="1080" height="1350" loading="lazy" decoding="async" alt="' . esc_attr( $it[2] ) . '"></a>'
+			. '<figcaption>' . esc_html( $it[1] ) . '</figcaption></figure>';
+	}
+	return $out . '</div></section>';
+}
+add_shortcode( 'rbs_demo_steps', 'rbs_demo_steps_shortcode' );

@@ -25,6 +25,8 @@ function rbs_ring_tool_pages() {
 
 [rbs_sizer mode="ring" method="mm" name="Ring Size Calculator"]
 
+[rbs_demo_steps tool="ring"]
+
 <h2>How to use the ring size calculator</h2>
 <ol>
 <li><strong>Pick what you measured.</strong> "Inner circumference" is the length of a string or paper strip wrapped around your finger. "Inner diameter" is the distance straight across the inside of a ring you already own.</li>
