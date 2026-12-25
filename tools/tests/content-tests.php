@@ -6,6 +6,7 @@ function add_shortcode() {} function add_action() {} function add_filter() {}
 function esc_html( $s ) { return htmlspecialchars( (string) $s ); } function esc_attr( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES ); } function esc_url( $s ) { return $s; }
 function home_url( $p = '/' ) { return 'https://ringbanglesizer.com' . $p; }
 require RBS_DIR . '/inc/sizes.php';
+require RBS_DIR . '/inc/authority.php';
 require RBS_DIR . '/inc/pages.php';
 
 $fail = 0;
@@ -50,6 +51,20 @@ foreach ( rbs_bangle_sizes() as $b ) { check( false === stripos( $b['fit'], 'mos
 check( false === strpos( $all, 'L to N' ) && false === strpos( $all, 'L and N' ), 'no whole-letter women\'s average (L to N)' );
 check( false === strpos( $all, 'N½–O' ), 'home FAQ says US 7 is UK N½' );
 check( false !== strpos( $all, 'L½ to N½ (US 6 to 7, 16.5 to 17.3 mm)' ), 'UK average sentence from rbs_content_tokens()' );
+
+// N-05: UK letters quoted in the text must match the UK chart. V-19: no year in titles, it goes stale.
+$uk = array();
+foreach ( rbs_uk_rows_for_js() as $r ) { $uk[ $r['uk'] ] = (float) $r['mm']; }
+$letters = 0;
+if ( preg_match_all( '/\b([A-Z]½?) \(about (\d\d\.\d) mm\)/u', $all, $m, PREG_SET_ORDER ) ) {
+	foreach ( $m as $x ) {
+		if ( ! isset( $uk[ $x[1] ] ) ) { continue; }
+		$letters++;
+		check( abs( $uk[ $x[1] ] - (float) $x[2] ) < 0.06, "UK {$x[1]} is {$uk[$x[1]]} mm on the chart, text says {$x[2]}" );
+	}
+}
+check( $letters >= 2, 'size 7 page quotes UK N½ and O' );
+foreach ( $pages as $k => $p ) { check( ! preg_match( '/\b20\d\d\b/', $p['seo_title'] ?? '' ), "$k: year in seo_title" ); }
 
 echo $fail ? "$fail content check(s) failed\n" : "content checks ok ($n hand ranges)\n";
 exit( $fail ? 1 : 0 );

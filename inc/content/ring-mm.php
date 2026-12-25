@@ -453,7 +453,7 @@ function rbs_ring_mm_pages() {
 </ul>
 
 <h2>Why some charts say UK O</h2>
-<p>UK sizes step in half letters that do not line up exactly with US half sizes. By diameter, US 7 (17.3 mm) sits between UK N½ (about 17.2 mm) and O (about 17.4 mm), so charts that round up list O. Both will fit. If you are buying from a UK shop, check its chart for the inner diameter and choose the letter closest to 17.3 mm.</p>
+<p>UK sizes step in half letters that do not line up exactly with US half sizes. On our chart US 7 (17.3 mm) matches UK N½ (about 17.3 mm). The next half letter is O (about 17.5 mm), and charts that round up list O. N½ is the closer match; O should fit too, slightly looser. If you are buying from a UK shop, check its chart for the inner diameter and choose the letter closest to 17.3 mm.</p>
 
 [rbs_cta mode="ring"]
 

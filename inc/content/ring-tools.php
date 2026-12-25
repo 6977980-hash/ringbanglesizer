@@ -254,7 +254,7 @@ HTML
 <h2>Method 1: On your phone screen</h2>
 <ol>
 <li>Open the <a href="/">ring sizer</a> on your phone.</li>
-<li>Hold any bank, debit or ID card against the screen and drag the slider until the outline matches the card. On a phone, hold the card upright and match its short side (53.98 mm); on a computer, match its long side (85.6 mm). All these cards are the same size, so this tells the tool the true size of your screen. No card? Tap <strong>No card? Use a coin</strong> and match a ₹10, Rs 10, quarter, 10p or €2 coin (a card is more accurate).</li>
+<li>Hold a bank card, or an ID card of the same size, against the screen and drag the slider until the outline matches the card. On a phone, hold the card upright and match its short side (53.98 mm); on a computer, match its long side (85.6 mm). Bank cards all share one standard size, so this tells the tool the true size of your screen. No card? Tap <strong>No card? Use a coin</strong> and match a ₹10, Rs 10, quarter, 10p or €2 coin (a card is more accurate).</li>
 <li>Lay a ring that fits the right finger flat on the screen and adjust the circle until it lines up with the <em>inside</em> edge.</li>
 <li>Read your US, UK, EU, Indian size and the diameter in mm.</li>
 </ol>
