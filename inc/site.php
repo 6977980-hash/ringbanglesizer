@@ -603,12 +603,16 @@ add_action( 'wp_head', function () {
  * Skipped in the Customizer preview so editing does not send fake hits.
  */
 define( 'RBS_GTM_ID', 'GTM-55J58VQK' );
+// EEA (EU, Iceland, Liechtenstein, Norway), UK and Switzerland.
+const RBS_CONSENT_REGIONS = array( 'AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IE', 'IT', 'LV', 'LT', 'LU', 'MT', 'NL', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE', 'IS', 'LI', 'NO', 'GB', 'CH' );
 
 add_action( 'wp_head', function () {
 	if ( is_customize_preview() ) {
 		return;
 	}
 	echo "<!-- Google Tag Manager -->\n";
+	// Consent Mode: in the EEA, the UK and Switzerland no analytics or ad cookies are set (there is no banner to ask with).
+	echo "<script>window.dataLayer=window.dataLayer||[];(function(){dataLayer.push(arguments)})('consent','default',{analytics_storage:'denied',ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',region:['" . implode( "','", RBS_CONSENT_REGIONS ) . "']});</script>\n"; // phpcs:ignore WordPress.Security.EscapeOutput -- constants only.
 	echo "<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','" . esc_js( RBS_GTM_ID ) . "');</script>\n";
 	echo "<!-- End Google Tag Manager -->\n";
 }, 2 );
