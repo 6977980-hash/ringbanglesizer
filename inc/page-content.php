@@ -69,7 +69,7 @@ function rbs_core_pages() {
 			'faq' => array(
 				array( 'How do I find my ring size at home?', 'Use an on-screen sizer like the one above: calibrate with a bank card, then match a ring you already own to the circle. Alternatively wrap a thin strip of paper around the base of your finger, mark where it overlaps, measure the length in mm and look it up in the circumference column of the chart.' ),
 				array( 'What is the average ring size for women and men?', 'In the US and UK the most common women\'s ring sizes are {{avg_w}}. The most common men\'s sizes are {{avg_m}}.' ),
-				array( 'Can I measure my ring size on my phone?', 'Yes. After calibrating with a credit card the circle on screen is drawn at true size, so a ring placed on the phone can be matched to within about a quarter size.' ),
+				array( 'Can I measure my ring size on my phone?', 'Yes. After calibrating with a credit card the circle on screen is drawn at true size. The tool is designed to match a ring placed on the phone to within about a quarter size.' ),
 				array( 'What is ring size 7 in mm?', 'US size 7 has an inner diameter of 17.3 mm and a circumference of 54.3 mm. It is UK size N½ and EU size 54.' ),
 				array( 'Can someone send me their ring size from their own phone?', 'Yes. Under any result, open <strong>Buying for someone else?</strong>, type your name and send the link on WhatsApp. They measure a ring on their own phone and tap one button to send the size back to you. Nothing is stored on our side.' ),
 				array( 'Is UK ring size the same as US?', 'No. UK and Australian sizes use letters, US and Canadian sizes use numbers. US 7 is UK N½; use the converter above for any size.' ),

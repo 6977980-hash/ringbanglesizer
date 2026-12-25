@@ -118,7 +118,11 @@
 				r = nearest(mm);
 				note = '<p class="rbs-conv-note">Your measurement is ' + fmt(mm) + ' mm across. Closest standard size shown';
 				if (Math.abs(r.mm - mm) > 0.2) {
-					note += mm > r.mm ? '; you are between sizes, so the next half size up may be more comfortable' : '; you are between sizes, so check the next half size down too';
+					if (r === lo || r === hi) {
+						note += mm > r.mm ? '; it is the largest size in this chart and a little smaller than your measurement, so ask a jeweller about a bigger size' : '; it is the smallest size in this chart and a little larger than your measurement, so ask a jeweller about a smaller size';
+					} else {
+						note += mm > r.mm ? '; you are between sizes, so the next half size up may be more comfortable' : '; you are between sizes, so check the next half size down too';
+					}
 				}
 				note += '.</p>';
 			} else {
@@ -131,7 +135,8 @@
 					var std = nearest(picked);
 					r = between(sys, label, picked);
 					note = '<p class="rbs-conv-note">' + esc(text) + ' is ' + fmt(picked) + ' mm across (' + fmt(picked * Math.PI) + ' mm around); the other systems show their nearest size.</p>' +
-						'<p class="rbs-conv-note"><strong>Closest standard half size: ' + (std.url ? '<a href="' + esc(std.url) + '">US ' + esc(std.us) + '</a>' : 'US ' + esc(std.us)) + '</strong> = UK ' + esc(std.uk) + ' = EU ' + esc(std.eu) + ' (' + fmt(std.mm) + ' mm). Use it only if the shop does not make your exact size.</p>';
+						'<p class="rbs-conv-note"><strong>Closest standard half size: ' + (std.url ? '<a href="' + esc(std.url) + '">US ' + esc(std.us) + '</a>' : 'US ' + esc(std.us)) + '</strong> = UK ' + esc(std.uk) + ' = EU ' + esc(std.eu) + ' (' + fmt(std.mm) + ' mm). Use it only if the shop does not make your exact size.' +
+							(picked - std.mm > 0.05 ? ' It is ' + fmt(picked - std.mm) + ' mm smaller, so it may feel tight.' : '') + '</p>';
 				}
 			}
 			var us = r.url ? '<a href="' + esc(r.url) + '">' + esc(r.us) + '</a>' : esc(r.us);

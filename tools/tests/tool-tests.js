@@ -180,7 +180,7 @@ function rec(tool, cse, expect, shown, pass) { results.push({ tool, cse, expect,
   for (const [v, re] of [
     ['-17.3 mm',unread],['-60 mm',unread],['US -7',unread],['−17.3 mm',unread],['US 7 garbage',unread],['2 99/1',unread],['US 7 9/1',unread],['US 7 4/4',unread],['1e5',unread],['7..5',unread],['XL',unread],['UK 14',unread],['17.3 mm 99',unread],
     ['US 100',range],['US 54',range],['India 54',range],['JP 99',range],['EU 100',range],['27 mm',range],['5 inch',range],
-    ['US 7 (EU 54)',/^Fits: same size.*US 7 \(17\.3/],['EU 54 / US 7',/^Fits.*EU 54/],['US 7 / EU 54',/^Fits.*US 7/],['US 7, UK N½, EU 54',/^Fits.*US 7/],['US 7 EU 54',/^Fits.*US 7/],['UK N½ (US 7)',/^Fits.*N½/],['7 (17.3 mm)',/^Fits.*17\.3 mm inner/],['14 (17.2 mm)',/^Fits.*17\.2 mm inner/],['US 7 (EU 60)',/do not match each other/],
+    ['US 7 (EU 54)',/^Fits: same size.*US 7 \(17\.3/],['EU 54 / US 7',/^Fits.*EU 54/],['US 7 / EU 54',/^Fits.*US 7/],['US 7, UK N½, EU 54',/^Fits.*US 7/],['US 7 EU 54',/^Fits.*US 7/],['UK N½ (US 7)',/^Fits.*N½/],['7 (17.3 mm)',/^Fits.*17\.3 mm inner/],['14 (17.2 mm)',/^Fits.*17\.2 mm inner/],['US 7 (EU 60)',/^These sizes do not match each other/],
     ['US7',/^Fits.*US 7/],['EU54',/^Fits.*EU 54/],['IT14',/^Fits.*Italy/],['US14',/^Too big.*US 14/],['India14',/^Fits.*India 14/],['IN 14',/^Fits.*India 14/],['14 in',/^Fits.*India 14/],['US-7',/^Fits.*US 7/],['7 US',/^Fits.*US 7/],['54 EU',/^Fits.*EU 54/],['India / Pakistan 14',/^Fits.*India 14/],['US / Canada 7',/^Fits.*US 7/],['U.S. 7',/^Fits.*US 7/],
     ['0.68 inch',/^Fits.*0\.68 in across \(17\.3/],['0.68"',/^Fits.*0\.68 in across/],['0.68 in',/^Fits.*0\.68 in across/],['2.14 in',/^Fits.*2\.14 in around/],['17,3',/^Fits.*17\.3 mm inner/],['17,3 mm',/^Fits.*17\.3 mm inner/],['17.3mm',/^Fits: same/],['1.73 cm',/^Fits: same/],['54 mm',/^Fits.*around/],['17.3 mm diameter',/^Fits: same/],['54.3 mm circumference',/^Fits: same/],
     ['7½',/US 7½/],['7 1/2',/US 7½/],['size 7',/^Fits.*US 7/],['N 1/2',/^Fits.*N½/],['UK Z+3',/^Too big.*Z\+3/],['Z',/UK Z /],['JP 14',/^Fits.*Japan 14/],['DE 54',/^Fits.*German 54/],['IT 54',/^Fits.*EU 54/],['ISO 54',/^Fits.*EU 54/],['FR 54',/^Fits.*EU 54/],
@@ -229,6 +229,50 @@ function rec(tool, cse, expect, shown, pass) { results.push({ tool, cse, expect,
   for (const [mm, want] of [[29.5,/outside normal bangle sizes/],[30.5,/below our chart.*about 1\.4 /],[38,/below our chart.*about 1\.8 /],[41.3,'Size 1.10'],[60.3,'Size 2.6'],[61,'Size 2.6'],[61.3,'Size 2.8'],[82.6,'Size 3.4'],[83.4,'Size 3.4'],[83.6,/larger than size 3\.4/],[89.9,/larger than size 3\.4/],[90.5,/outside normal bangle sizes/]]) {
     const o = await photo(mm); const b = await big(B); const btns = (await page.$$(`${B} .rbs-save, ${B} .rbs-share, ${B} .rbs-card-btn`)).length;
     rec('Bangle limits', `photo ${mm} mm`, String(want), b || o.slice(0, 90), typeof want === 'string' ? b === want && btns === 3 : !b && btns === 0 && want.test(o));
+  }
+  // --- ChatGPT final check (2026-12-25), 0.24.2 ---
+  // Sizes that contradict each other: no verdict in either order, one button per size
+  await page.click(`${R} .rbs-method[data-m="mm"]`); await ringMm(17.3, 'd');
+  await page.click(`${B} .rbs-method[data-m="hand"]`); await hand(18.4, 'cm');
+  const clash = /^These sizes do not match each other/;
+  const picksOf = T => page.$$eval(`${T} .rbs-fit-pick`, l => l.map(b => b.dataset.v).join(' | '));
+  for (const [T, v, want] of [
+    [R,'US 7 (EU 70)','US 7 | EU 70'],[R,'EU 70 (US 7)','EU 70 | US 7'],[R,'US 7 / EU 70','US 7 | EU 70'],[R,'US 7 EU 70','US 7 | EU 70'],[R,'US 7 (UK Z)','US 7 | UK Z'],[R,'US 7 (20 mm)','US 7 | 20 mm'],[R,'US 7 (EU 57)','US 7 | EU 57'],[R,'US 7 (9)','US 7 | 9'],[R,'US 7, UK N½, EU 70','US 7 | UK N 1/2 | EU 70'],
+    [B,'2.6 (50 mm)','2.6 | 50 mm'],[B,'50 mm (2.6)','50 mm | 2.6'],[B,'2.6, 2.8','2.6 | 2.8'],[B,'2.6 (63.5 mm)','2.6 | 63.5 mm'],[B,'2.6 (57 mm)','2.6 | 57 mm'],
+  ]) { const o = await fit(T, v), p = await picksOf(T); rec('Sizes that clash', v, want, p + ' / ' + o.slice(0, 40), clash.test(o) && p === want && !/Fits|Too (big|small)|Loose|Tight/.test(o)); }
+  for (const [T, v, pick, re] of [[R,'EU 70 (US 7)','US 7',/^Fits: same size/],[R,'EU 70 (US 7)','EU 70',/^Too big/],[R,'US 7, UK N½, EU 70','UK N 1/2',/^Fits/],[B,'2.6 (50 mm)','2.6',/^Fits/],[B,'2.6 (50 mm)','50 mm',/^Too small/]]) {
+    await fit(T, v); await page.click(`${T} .rbs-fit-pick[data-v="${pick}"]`);
+    const o = (await page.textContent(`${T} .rbs-fit-out`)).trim(); rec('Sizes that clash', `${v} → ${pick}`, String(re), o.slice(0, 60), re.test(o));
+  }
+  // The same size in several systems still gets a verdict, with no warning
+  for (const [T, v] of [[R,'US 7 (EU 54)'],[R,'US 7 (EU 55)'],[R,'US 7 (17.3 mm)'],[R,'US 7 (54.3 mm)'],[R,'US 7 (UK N½) EU 54'],[R,'UK O (US 7)'],[R,'US 6 (EU 52)'],[R,'US 9 (EU 60)'],[R,'US 10 (EU 62)'],[R,'US 5 (EU 49)'],[R,'US 7 (14)'],[R,'17.3 mm (diameter)'],
+    [B,'2.6 (60.3 mm)'],[B,'2.6 (60 mm)'],[B,'2.6 (61 mm)'],[B,'2.6 (59.5 mm)'],[B,'2.6 (6 cm)'],[B,'2.6 (189 mm)'],[B,'2.6 (190 mm)'],[B,'2.4 (57 mm)'],[B,'2.8 (2.5 in)']]) {
+    const o = await fit(T, v); rec('Same size, two systems', v, 'verdict, no warning', o.slice(0, 80), /^(Fits|Too|Loose|Tight|A little)/.test(o) && !/do not match/.test(o));
+  }
+  // "diameter" and "circumference" decide how a bangle number is read; without them it is inferred
+  for (const [v, re] of [
+    ['diameter 190 mm',range],['190 mm diameter',range],['inner diameter 19 cm',range],['190 mm across',range],['190 mm (inner diameter)',range],['diameter 7.5 in',range],['7.5 in diameter',range],['diameter 7.5"',range],['circumference 60 mm',range],
+    ['diameter 60.3 mm',/^Fits.*60\.3 mm inner/],['60 mm (inner diameter)',/^Fits.*60\.0 mm inner/],['diameter (60 mm)',/^Fits.*60\.0 mm inner/],['inner diameter 6 cm',/^Fits.*60\.0 mm inner/],['diameter 2.4 in',/^Fits.*2\.4 in/],['diameter 2 3/8 in',/^Fits.*60\.3/],['6.03 diameter',/^Fits.*60\.3/],['2.6 dia',/^Fits.*2\.6/],
+    ['190 mm',/^Fits.*190\.0 mm around/],['7.5 in',/^Fits.*7\.5 in around/],['circumference 190 mm',/^Fits.*around/],['19 cm around',/^Fits.*around/],['190 mm (circumference)',/^Fits.*around/],['60 mm diameter (190 mm around)',/^Fits.*60\.0 mm inner/],
+  ]) { const o = await fit(B, v); rec('Diameter / circumference (bangle)', v, String(re), o.slice(0, 100), re.test(o)); }
+  for (const [v, re] of [['diameter 54 mm',range],['circumference 17.3 mm',range],['diameter 17.3 mm',/^Fits: same/],['circumference 54.3 mm',/^Fits: same/]]) { const o = await fit(R, v); rec('Diameter / circumference (ring)', v, String(re), o.slice(0, 100), re.test(o)); }
+  await fit(R, ''); await fit(B, '');
+  // The converter says so when the closest half size is smaller, and only then
+  {
+    const small = []; let seen = 0, wrong = '';
+    for (const sys of await page.$$eval('#c .rbs-conv-from option', l => l.map(o => o.value))) {
+      await page.selectOption('#c .rbs-conv-from', sys);
+      if (!(await page.isVisible('#c .rbs-conv-size'))) { continue; }
+      for (const [val, name] of await page.$$eval('#c .rbs-conv-size option', l => l.map(o => [o.value, o.textContent]))) {
+        await page.selectOption('#c .rbs-conv-size', { label: name });
+        const o = await page.textContent('#c .rbs-conv-out'); const m = o.match(/Closest standard half size: .*?\(([\d.]+) mm\)/); if (!m) { continue; }
+        seen++; const says = /mm smaller, so it may feel tight/.test(o); if (says) { small.push(name); }
+        if (says !== (+val - +m[1] > 0.1)) { wrong += name + ' '; }
+      }
+    }
+    rec('Converter', 'closest half size is smaller', '5 sizes say so', small.join(', ') + (wrong ? ' WRONG ' + wrong : '') + ' of ' + seen, small.length === 5 && small.includes('EU 76') && !wrong);
+    await page.selectOption('#c .rbs-conv-from', 'mm'); await page.fill('#c .rbs-conv-num', '24.2');
+    const o = await page.textContent('#c .rbs-conv-out'); rec('Converter', '24.2 mm (above the last size)', 'no "next half size up"', o.slice(-150), /largest size in this chart/.test(o) && !/next half size up/.test(o));
   }
   rec('Console', 'all tools', 'no errors', errors.join(' | ') || 'none', errors.length === 0);
   // F-T18: India visitor → hand in cm, 20

@@ -594,7 +594,7 @@ function rbs_bangle_pages() {
 <li>In the <a href="/bangle-size-calculator/">bangle size calculator</a>, tap <strong>From a photo</strong>, pick the coin you used and choose the photo.</li>
 <li>Fit the gold circle to the outer edge of the coin, then the blue circle to the <strong>inside</strong> edge of the bangle. Zoom in for a precise fit.</li>
 </ol>
-<p>The coin has a known size, so it tells the tool how many pixels make a millimetre in your photo. No card calibration is needed and the bangle can be any size. Expect about ±1 mm, which is still within one bangle size. The photo is only shown in your browser and is never uploaded.</p>
+<p>The coin has a known size, so it tells the tool how many pixels make a millimetre in your photo. No card calibration is needed and the bangle can be any size. The method is designed to be within about ±1 mm, which is still within one bangle size. The photo is only shown in your browser and is never uploaded.</p>
 
 <h2>Prefer paper? Print a bangle sizer</h2>
 <p>Print the free <a href="/printable-bangle-sizer/">printable bangle sizer</a> at 100%, check the 50 mm line with a ruler, then lay your bangle on the true-size circles for sizes 1.10 to 3.4. The sheet also has a string scale for your hand, so you can skip the division by 3.14.</p>
