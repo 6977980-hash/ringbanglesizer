@@ -81,18 +81,21 @@
 			var r, note = '';
 			if (sys === 'mm' || sys === 'circ' || sys === 'in' || sys === 'cin') {
 				var v = parseFloat(num.value);
-				if (!v || v <= 0) { out.innerHTML = ''; return; }
+				if (isNaN(v)) { out.innerHTML = ''; return; }
 				// cin: inner circumference in inches (a paper strip read on an inch ruler).
 				var mm = sys === 'mm' ? v : (sys === 'circ' ? v / Math.PI : (sys === 'cin' ? v * 25.4 / Math.PI : v * 25.4));
+				// Outside the chart: no size at all, only the reason (same limits as the ring calculator).
+				var lo = rings[0], hi = rings[rings.length - 1];
+				if (mm < lo.mm - 0.4 || mm > hi.mm + 0.4) {
+					out.innerHTML = '<p class="rbs-conv-note"><strong>No size shown.</strong> ' + fmt(mm) + ' mm across is outside the normal ring size range (US ' + esc(lo.us) + ' to US ' + esc(hi.us) + ', ' + fmt(lo.mm) + '–' + fmt(hi.mm) + ' mm diameter). Check the number and the unit.</p>';
+					return;
+				}
 				r = nearest(mm);
 				note = '<p class="rbs-conv-note">Your measurement is ' + fmt(mm) + ' mm across. Closest standard size shown';
 				if (Math.abs(r.mm - mm) > 0.2) {
 					note += mm > r.mm ? '; you are between sizes, so the next half size up may be more comfortable' : '; you are between sizes, so check the next half size down too';
 				}
 				note += '.</p>';
-				if (mm < rings[0].mm - 0.4 || mm > rings[rings.length - 1].mm + 0.4) {
-					note = '<p class="rbs-conv-note">That is outside the normal ring size range (' + fmt(rings[0].mm) + '–' + fmt(rings[rings.length - 1].mm) + ' mm diameter). Check the unit.</p>';
-				}
 			} else {
 				var picked = parseFloat(size.value) || rings[0].mm;
 				r = nearest(picked);

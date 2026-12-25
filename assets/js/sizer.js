@@ -467,13 +467,54 @@
 	function plainFractions(s) {
 		return s.replace(/\s*¼/g, ' 1/4').replace(/\s*½/g, ' 1/2').replace(/\s*¾/g, ' 3/4').replace(/\s+/g, ' ').trim();
 	}
-	// "6", "6.5", "6 3/4", "3/4" → number, or NaN.
+	/* Reading a shop size. The whole text has to make sense: a minus sign, an
+	 * impossible fraction or left-over words means "could not read", never a
+	 * size built from the first number found. */
+	var MAX_RING_MM = 26.5, MIN_RING_MM = 11;
+	var NUM = '(\\d+(?:\\.\\d+)?(?:\\s+\\d{1,2}\\/\\d{1,2})?|\\d{1,2}\\/\\d{1,2})';
+	// "6", "6.5", "6 3/4", "3/4" → number; anything else, or a fraction that is not between 0 and 1 → NaN.
 	function readNumber(s) {
-		var m = s.match(/(\d+(?:\.\d+)?)?\s*(?:(\d)\s*\/\s*(\d))?/);
+		var m = /^(?:(\d+(?:\.\d+)?)(?:\s+|$))?(?:(\d{1,2})\/(\d{1,2}))?$/.exec(s);
 		if (!m || (!m[1] && !m[2])) { return NaN; }
 		var n = m[1] ? parseFloat(m[1]) : 0;
-		if (m[2] && parseInt(m[3], 10) > 0) { n += parseInt(m[2], 10) / parseInt(m[3], 10); }
+		if (m[2]) {
+			var a = parseInt(m[2], 10), b = parseInt(m[3], 10);
+			if (a < 1 || a >= b || /\./.test(m[1] || '')) { return NaN; }
+			n += a / b;
+		}
 		return n;
+	}
+	// Lower case, plain fractions, decimal comma → dot, words that do not change the size removed.
+	function tidySize(raw, words) {
+		return plainFractions(String(raw || '').toLowerCase())
+			.replace(/[\u2013\u2014\u2212]/g, '-').replace(/[\u201c\u201d\u2033]|''/g, '"').replace(/\u2019/g, "'")
+			.replace(/(\d),(\d)/g, '$1.$2')
+			.replace(/\s*\/\s*(?=\d)/g, '/').replace(/(\d)\s+\//g, '$1/')
+			.replace(words, ' ').replace(/\s+/g, ' ').trim();
+	}
+	// A minus sign in front of a number. "US-7" and "2-6" are hyphens, not minus signs.
+	function hasMinus(s) { return /(^|[\s(])-\s*\d/.test(s.replace(/(\d)\s*-\s*(?=\d)/g, '$1_').replace(/([a-z])\s+-\s+(?=\d)/g, '$1 ')); }
+	/* "US 7 (EU 54)", "EU 54 / US 7", "2.6 (60.3 mm)": shops list one size in
+	 * several systems. Every part must be readable; the clearest one is used:
+	 * millimetres, then a size with a country, then a bare number. */
+	function readParts(s, one, sep) {
+		var whole = one(s);
+		if (whole) { return whole; }
+		var parts = s.split(sep).map(function (p) { return p.trim(); }).filter(Boolean);
+		if (parts.length < 2) { return null; }
+		var best = null, res = [];
+		for (var i = 0; i < parts.length; i++) {
+			var r = one(parts[i]);
+			if (!r) { return null; }
+			if (r.range) { return r; }
+			res.push(r);
+			if (!best || (r.rank || 0) > (best.rank || 0)) { best = r; }
+		}
+		if (best.mm) {
+			var off = res.some(function (r) { return r.mm && Math.abs(r.mm - best.mm) > 0.6; });
+			best.text += off ? '. The sizes listed there do not match each other, so check with the shop' : '';
+		}
+		return best;
 	}
 	function usText(n) {
 		var w = Math.floor(n), q = Math.round((n - w) * 4);
@@ -487,37 +528,76 @@
 		var circ = n + 40;
 		return { mm: circ / Math.PI, text: name + ' ' + n + ' (' + fmt(circ) + ' mm around, ' + fmt(circ / Math.PI) + ' mm across)' };
 	}
+	// Scale words. Italy, Spain and Switzerland number rings as circumference − 40 mm;
+	// Germany often gives the inner diameter in mm; France and the EU the full circumference.
+	var COUNTRY = {
+		it: 'it|ita|italy|italian|es|spain|spanish|ch|swiss|switzerland',
+		de: 'de|ger|german|germany',
+		eu: 'eu|iso|fr|france|french|europe|european',
+		jp: 'jp|japan|japanese',
+		'in': 'india|indian|in|ind|pk|pak|pakistan|pakistani',
+		us: 'us|usa|ca|canada|american'
+	};
+	function countryOf(word) {
+		var sys = '';
+		Object.keys(COUNTRY).forEach(function (k) { if (new RegExp('^(?:' + COUNTRY[k] + ')$').test(word)) { sys = k; } });
+		return sys;
+	}
 	function parseRing(raw) {
-		var s = plainFractions(String(raw || '').toLowerCase().replace(/size|ring/g, ' '));
-		if (!s) { return null; }
-		var m = s.match(/(\d+(?:\.\d+)?)\s*(mm|cm)\b/);
+		var s = tidySize(raw, /\b(?:sizes?|rings?|no\.?|approx\.?|about|(?:wo)?men'?s?|ladies|gents)(?![a-z])/g);
+		if (!s || hasMinus(s)) { return null; }
+		s = s.replace(/\bu\.\s?s\.(?:\s?a\.)?/g, 'us').replace(/\bu\.\s?k\./g, 'uk')
+			.replace(/([a-z])-(?=\d)/g, '$1 ').replace(/([a-z])\s+-\s+(?=\d)/g, '$1 ')
+			// "US / Canada 7", "India / Pakistan 14": two names for one scale.
+			.replace(/\bus\s*\/\s*ca(?:nada)?\b/g, 'us').replace(/\buk\s*\/\s*au(?:s|stralia)?\b(?:\s*\/\s*nz\b)?/g, 'uk')
+			.replace(/\beu\s*\/?\s*iso\b/g, 'eu').replace(/\bindia\s*\/\s*pakistan\b/g, 'india')
+			.replace(/\bitaly\s*\/\s*spain(?:\s*\/\s*switzerland)?\b/g, 'italy')
+			.replace(/\b([a-z]+)(\d)/g, '$1 $2').replace(/(\d)([a-z])/g, '$1 $2').replace(/\s+/g, ' ').trim();
+		// "US 7 EU 54": a country name after a complete size starts the next one.
+		s = s.replace(new RegExp('^((?:[a-z]+) ' + NUM + '|[a-z]+ [a-z](?: 1\\/2)?) (?=[a-z]+ [\\da-z])', 'g'), '$1 | ');
+		return readParts(s, oneRing, /\s*[()\[\]|;,=]\s*|\s*\/\s*(?=[a-z])/);
+	}
+	function oneRing(s) {
+		// Which way a shop measured, when it says so.
+		var circ = /\b(?:circumference|circ|around)\b/.test(s), dia = /\b(?:diameter|dia|across)\b/.test(s);
+		s = s.replace(/\b(?:circumference|circ|around|diameter|dia|across|inner|inside|internal)\b\.?/g, ' ').replace(/\s+/g, ' ').trim();
+		var m, n;
+		function across(v, text) { return { mm: v, text: text || fmt(v) + ' mm inner diameter', rank: 3 }; }
+		m = s.match(/^(\d+(?:\.\d+)?)\s*(mm|cm)$/);
 		if (m) {
 			var v = parseFloat(m[1]) * (m[2] === 'cm' ? 10 : 1);
-			if (v >= 12 && v <= 26) { return { mm: v, text: fmt(v) + ' mm inner diameter' }; }
-			if (v >= 38 && v <= 82) { return { mm: v / Math.PI, text: fmt(v) + ' mm around (' + fmt(v / Math.PI) + ' mm across)' }; }
-			return null;
+			if (!circ && v >= 12 && v <= 26) { return across(v); }
+			if (!dia && v >= 38 && v <= 82) { return across(v / Math.PI, fmt(v) + ' mm around (' + fmt(v / Math.PI) + ' mm across)'); }
+			return { range: true };
 		}
+		m = s.match(new RegExp('^' + NUM + '\\s*(in|inch|inches|")$'));
+		if (m) {
+			n = readNumber(m[1]);
+			// "14 in" is India 14; a ring is 0.45–1.03 in across or 1.45–3.25 in around.
+			if (m[2] !== 'in' || n < 4) {
+				if (!circ && n >= 0.45 && n <= 1.03) { return across(n * MM_IN, fmt(n, 2) + ' in across (' + fmt(n * MM_IN) + ' mm)'); }
+				if (!dia && n >= 1.45 && n <= 3.25) { return across(n * MM_IN / Math.PI, fmt(n, 2) + ' in around (' + fmt(n * MM_IN / Math.PI) + ' mm across)'); }
+				return isNaN(n) ? null : { range: true };
+			}
+		}
+		if (circ || dia) { return null; }
 		m = s.match(/^(?:uk\s*)?z\s*\+\s*(\d)$/);
-		if (m) { var zd = 21.8 + 0.4 * parseInt(m[1], 10); return { mm: zd, text: 'UK Z+' + m[1] + ' (' + fmt(zd) + ' mm)' }; }
-		m = s.match(/^(?:uk|au|aus|nz|ie)?\s*([a-z])\s*(1\/2)?$/);
+		if (m) { var zd = 21.8 + 0.4 * parseInt(m[1], 10); return { mm: zd, text: 'UK Z+' + m[1] + ' (' + fmt(zd) + ' mm)', rank: 2 }; }
+		m = s.match(/^(?:(?:uk|au|aus|nz|ie)\s*)?([a-z])\s*(1\/2)?(?:\s+uk)?$/);
 		if (m) {
 			var letter = m[1].toUpperCase() + (m[2] ? '½' : '');
 			var ud = ukByLetter(letter);
 			if (!ud) { // letters outside the chart (A–E): about 0.4 mm a letter from J½ = 15.7 mm
 				ud = 15.7 + (UK_LETTERS.indexOf(m[1].toUpperCase()) + (m[2] ? 0.5 : 0) - 9.5) * 0.407;
 			}
-			return { mm: ud, text: 'UK ' + letter + ' (' + fmt(ud) + ' mm)' };
+			return { mm: ud, text: 'UK ' + letter + ' (' + fmt(ud) + ' mm)', rank: 2 };
 		}
-		// Scale words. Italy, Spain and Switzerland number rings as circumference − 40 mm;
-		// Germany often gives the inner diameter in mm; France and the EU the full circumference.
-		var sys = '';
-		if (/\b(it|ita|italy|italian|es|spain|spanish|ch|swiss|switzerland)\b/.test(s)) { sys = 'it'; }
-		else if (/\b(de|ger|german|germany)\b/.test(s)) { sys = 'de'; }
-		else if (/\b(eu|iso|fr|france|french|europe|european)\b/.test(s)) { sys = 'eu'; }
-		else if (/\b(jp|japan|japanese)\b/.test(s)) { sys = 'jp'; }
-		else if (/\b(india|indian|in|ind|pk|pak|pakistan|pakistani)\b/.test(s)) { sys = 'in'; }
-		else if (/\b(us|usa|ca|canada)\b/.test(s)) { sys = 'us'; }
-		var n = readNumber(s.replace(/[a-z]+/g, ' ').trim());
+		m = s.match(new RegExp('^(?:([a-z]+) )?' + NUM + '(?: ([a-z]+))?$'));
+		if (!m || (m[1] && m[3])) { return null; }
+		var word = m[1] || m[3] || '';
+		var sys = countryOf(word);
+		if (word && !sys) { return null; }
+		n = readNumber(m[2]);
 		if (isNaN(n) || n <= 0) { return null; }
 		var guess = '';
 		if (!sys) {
@@ -525,13 +605,17 @@
 			var quarter = Math.abs(frac * 4 - Math.round(frac * 4)) < 1e-6;
 			if (n >= 12 && n <= 26 && frac > 0 && (!quarter || n > 15.75)) {
 				// "17.3": a decimal that is not a quarter size is a diameter in mm.
-				return { mm: n, text: fmt(n) + ' mm inner diameter' };
+				return across(n);
 			}
+			if (n > 0.45 && n < 1 && !quarter) { return across(n * MM_IN, fmt(n, 2) + ' in across (' + fmt(n * MM_IN) + ' mm)'); }
 			// A bare number is read in the system the visitor picked in the result, then by its range.
 			// A whole 8–16 is a real US size and a real India/Pakistan size (US 14 = 23.0 mm,
 			// India 14 = 17.2 mm), so unless the visitor reads India sizes, ask which one it is.
 			if (ringSystem !== 'in' && ringSystem !== 'eu' && frac === 0 && n >= 8 && n <= 16) {
-				return { ask: n, us: ringMmFromUs(n), india: (n + 40) / Math.PI };
+				return {
+					ask: 'Is that US ' + n + ' (' + fmt(ringMmFromUs(n)) + ' mm) or India/Pakistan ' + n + ' (' + fmt((n + 40) / Math.PI) + ' mm)?',
+					picks: [['US ' + n, 'US ' + n], ['India ' + n, 'India / Pakistan ' + n]]
+				};
 			}
 			if (ringSystem === 'in' && frac === 0 && n <= 40) { sys = 'in'; }
 			else if (ringSystem === 'eu' && frac === 0 && n <= 35) { sys = 'it'; }
@@ -539,6 +623,12 @@
 			guess = ' (type a country, e.g. "US 7" or "EU 54", if that is wrong)';
 		}
 		var res;
+		if (sys === 'eu' && n < 38) {
+			// EU / ISO / French sizes are the circumference in mm (about 41–76), so "EU 14" is another scale.
+			var picks = [['IT ' + n, 'Italy / Spain / Switzerland ' + n]];
+			if (n >= 12 && n <= 26) { picks.push([n + ' mm', n + ' mm diameter']); }
+			return { ask: 'EU sizes run from about 41 to 76, so ' + n + ' is not an EU size. Which one did the shop mean?', picks: picks };
+		}
 		if (sys === 'it' || sys === 'eu') {
 			// Italian / Spanish / Swiss numbers run 1–35; a number from 38 up is the full circumference.
 			res = n < 38 ? ringAround('Italy / Spain / Switzerland', n) : { mm: n / Math.PI, text: 'EU ' + n + ' (' + fmt(n) + ' mm around, ' + fmt(n / Math.PI) + ' mm across)' };
@@ -546,51 +636,65 @@
 		else if (sys === 'de') {
 			if (n >= 14 && n <= 25) { res = { mm: n, text: 'German ' + n + ' (' + fmt(n) + ' mm inner diameter)' }; }
 			else if (n >= 38 && n <= 82) { res = { mm: n / Math.PI, text: 'German ' + n + ' (' + fmt(n) + ' mm around, ' + fmt(n / Math.PI) + ' mm across)' }; }
-			else { return null; }
+			else { return { range: true }; }
 		}
 		else if (sys === 'jp') { var jd = 13 + (n - 1) / 3; res = { mm: jd, text: 'Japan ' + n + ' (' + fmt(jd) + ' mm)' }; }
 		else if (sys === 'in') { res = ringAround('India', n); }
 		else { var usd = ringMmFromUs(n); res = { mm: usd, text: usText(n) + ' (' + fmt(usd) + ' mm)' }; }
+		if (res.mm < MIN_RING_MM || res.mm > MAX_RING_MM) { return { range: true }; }
 		res.text += guess;
+		res.rank = guess ? 1 : 2;
 		return res;
 	}
 	function parseBangle(raw) {
-		var s = plainFractions(String(raw || '').toLowerCase().replace(/size|bangle|kada|chudi|chura|choori/g, ' ').replace(/⅛/g, ' 1/8').replace(/⅜/g, ' 3/8').replace(/⅝/g, ' 5/8').replace(/⅞/g, ' 7/8'));
-		if (!s) { return null; }
-		var m = s.match(/(\d+(?:\.\d+)?)\s*(mm|cm)\b/);
+		var s = String(raw || '').replace(/⅛/g, ' 1/8').replace(/⅜/g, ' 3/8').replace(/⅝/g, ' 5/8').replace(/⅞/g, ' 7/8');
+		s = tidySize(s, /\b(?:sizes?|bangles?|kadas?|kangans?|chud[ai]s?|churas?|choodas?|chooris?|sets?|no\.?|approx\.?|about|inner|inside|internal|diameter|dia|across)(?![a-z])/g);
+		if (!s || hasMinus(s)) { return null; }
+		return readParts(s, oneBangle, /\s*[()\[\]|;,=]\s*|\s*\/\s*(?=\d+(?:\.\d+)?\s*(?:mm|cm)\b)/);
+	}
+	function oneBangle(s) {
+		var circ = /\b(?:circumference|circ|around)\b/.test(s);
+		s = s.replace(/\b(?:circumference|circ|around)\b\.?/g, ' ').replace(/\s+/g, ' ').trim();
+		var m = s.match(/^(\d+(?:\.\d+)?)\s*(mm|cm)$/);
 		if (m) {
 			var v = parseFloat(m[1]) * (m[2] === 'cm' ? 10 : 1);
-			if (v >= 35 && v <= 95) { return { mm: v, text: fmt(v) + ' mm inner diameter' }; }
-			if (v > 110 && v < 300) { return { mm: v / Math.PI, text: fmt(v) + ' mm around (' + fmt(v / Math.PI) + ' mm across)' }; }
-			return null;
+			if (!circ && v >= 30 && v <= 100) { return { mm: v, text: fmt(v) + ' mm inner diameter', rank: 3 }; }
+			if (v > 110 && v < 300) { return { mm: v / Math.PI, text: fmt(v) + ' mm around (' + fmt(v / Math.PI) + ' mm across)', rank: 3 }; }
+			return { range: true };
 		}
 		// Inches with a fraction: "2 1/4", "2 1/4 in", "2 6/16".
-		m = s.match(/^([1-3])\s+(\d{1,2})\s*\/\s*(\d{1,2})\s*(?:in|inch|inches|")?$/);
-		if (m && parseInt(m[3], 10) > 0) {
-			var fin = parseInt(m[1], 10) + parseInt(m[2], 10) / parseInt(m[3], 10);
-			return { mm: fin * MM_IN, text: m[1] + ' ' + m[2] + '/' + m[3] + ' in (' + fmt(fin * MM_IN) + ' mm)' };
+		m = s.match(/^([1-3]) (\d{1,2}\/\d{1,2})\s*(?:in|inch|inches|")?$/);
+		if (m && !circ) {
+			var fin = readNumber(m[1] + ' ' + m[2]);
+			if (isNaN(fin)) { return null; }
+			return { mm: fin * MM_IN, text: m[1] + ' ' + m[2] + ' in (' + fmt(fin * MM_IN) + ' mm)', rank: 2 };
 		}
 		// Indian notation is inches + sixteenths ("2.6" = 2 6/16 in), so it only starts with 1–3
 		// and the part after the dot is 0–15. "6.2" is cm and "2.75" is decimal inches (below).
-		m = s.match(/^([1-3])\s*([.\/\-:])\s*(\d{1,2})$/);
-		if (m && parseInt(m[3], 10) <= 15) {
+		m = s.match(/^([1-3])(?:\s*([.\/\-:])\s*|\s)(\d{1,2})$/);
+		if (m && !circ && parseInt(m[3], 10) <= 15) {
 			var six = parseInt(m[3], 10);
 			var note = '';
 			// "2.1" is how many shops shorten 2.10 (there is no 2 1/16 size).
 			if (m[3] === '1' && m[2] === '.') { six = 10; note = ' (read as ' + m[1] + '.10 = ' + m[1] + ' 10/16 in)'; }
 			var lab = m[1] + '.' + six;
 			for (var i = 0; i < data.bangles.length; i++) {
-				if (data.bangles[i].label === lab) { return { mm: data.bangles[i].mm, text: 'Indian size ' + lab + ' (' + fmt(data.bangles[i].mm) + ' mm)' + note }; }
+				if (data.bangles[i].label === lab) { return { mm: data.bangles[i].mm, text: 'Indian size ' + lab + ' (' + fmt(data.bangles[i].mm) + ' mm)' + note, rank: 2 }; }
 			}
 			var inch = parseInt(m[1], 10) + six / 16;
 			if (six % 2) { note += '. ' + lab + ' is not a standard size (sizes go up in 2/16 in), so check the label with the shop'; }
-			return { mm: inch * MM_IN, text: 'Indian size ' + lab + ' (' + m[1] + ' ' + six + '/16 in = ' + fmt(inch * MM_IN) + ' mm)' + note };
+			return { mm: inch * MM_IN, text: 'Indian size ' + lab + ' (' + m[1] + ' ' + six + '/16 in = ' + fmt(inch * MM_IN) + ' mm)' + note, rank: 2 };
 		}
-		m = s.match(/([\d.]+)\s*(in|inch|")?/);
+		m = s.match(/^(\d+(?:\.\d+)?)\s*(in|inch|inches|")?$/);
 		if (m) {
 			var x = parseFloat(m[1]);
-			if (x >= 1.4 && x <= 3.6) { return { mm: x * MM_IN, text: x + ' in (' + fmt(x * MM_IN) + ' mm)' }; }
-			if (x >= 4.5 && x <= 9) { return { mm: x * 10, text: x + ' cm (' + fmt(x * 10) + ' mm)' }; }
+			if (!circ && x >= 1.2 && x <= 3.6) { return { mm: x * MM_IN, text: x + ' in (' + fmt(x * MM_IN) + ' mm)', rank: 2 }; }
+			if (m[2]) {
+				// "7.5 in" can only be the distance around the inside.
+				if (x >= 4.4 && x <= 11.8) { return { mm: x * MM_IN / Math.PI, text: x + ' in around (' + fmt(x * MM_IN / Math.PI) + ' mm across)', rank: 2 }; }
+				return { range: true };
+			}
+			if (!circ && x >= 4.5 && x <= 9) { return { mm: x * 10, text: x + ' cm (' + fmt(x * 10) + ' mm)', rank: 1 }; }
 		}
 		return null;
 	}
@@ -634,11 +738,13 @@
 			var shop = (kind === 'ring' ? parseRing : parseBangle)(input.value);
 			if (!input.value.trim()) { out.innerHTML = ''; return; }
 			if (!shop) { out.innerHTML = '<p class="rbs-fit-res bad">Could not read that size. Try ' + eg + '.</p>'; return; }
+			if (shop.range) { out.innerHTML = '<p class="rbs-fit-res bad">That is outside the range of real ' + kind + ' sizes. Check the number and the unit or country, ' + eg + '.</p>'; return; }
 			if (shop.ask) {
-				// Bare "14": US 14 and India 14 are very different rings, so the visitor picks.
-				out.innerHTML = '<p class="rbs-fit-res warn"><strong>Is that US ' + shop.ask + ' (' + fmt(shop.us) + ' mm) or India/Pakistan ' + shop.ask + ' (' + fmt(shop.india) + ' mm)?</strong></p>' +
-					'<div class="rbs-actions"><button type="button" class="rbs-btn secondary rbs-fit-pick" data-v="US ' + shop.ask + '">US ' + shop.ask + '</button>' +
-					'<button type="button" class="rbs-btn secondary rbs-fit-pick" data-v="India ' + shop.ask + '">India / Pakistan ' + shop.ask + '</button></div>';
+				// "14" or "EU 14" can mean very different rings, so the visitor picks.
+				out.innerHTML = '<p class="rbs-fit-res warn"><strong>' + escHtml(shop.ask) + '</strong></p>' +
+					'<div class="rbs-actions">' + shop.picks.map(function (p) {
+						return '<button type="button" class="rbs-btn secondary rbs-fit-pick" data-v="' + escHtml(p[0]) + '">' + escHtml(p[1]) + '</button>';
+					}).join('') + '</div>';
 				out.querySelectorAll('.rbs-fit-pick').forEach(function (b) {
 					b.addEventListener('click', function () { input.value = b.getAttribute('data-v'); check(); input.focus(); });
 				});
@@ -648,7 +754,7 @@
 				? (kind === 'ring' ? ringByLabel(who.value) : bangleByLabel(who.value))
 				: getCurrent();
 			var myLabel = who.value ? who.value : (mine && mine.label);
-			if (!mine) { out.innerHTML = ''; return; }
+			if (!mine) { out.innerHTML = '<p class="rbs-note">Find your own size above first, then compare it here.</p>'; return; }
 			var v = fitVerdict(kind, shop.mm, mine.mm);
 			out.innerHTML = '<p class="rbs-fit-res ' + v[0] + '"><strong>' + v[1] + '</strong></p>' +
 				'<p class="rbs-note">Shop size read as ' + escHtml(shop.text) + '. Compared with ' + escHtml(myLabel) + ' (' + fmt(mine.mm) + ' mm). Different brands can vary by about ¼ size.</p>';
@@ -845,7 +951,15 @@
 			// The first size at least as wide as the hand (0.05 mm only absorbs rounding).
 			if (data.bangles[i].mm >= mm - 0.05) { return data.bangles[i]; }
 		}
-		return data.bangles[data.bangles.length - 1];
+		return null; // wider than the biggest standard size
+	}
+	// Sizes made below the chart (1.4, 1.6, 1.8, mostly newborn gold): the first one at least mm wide, or null.
+	function babyBangle(mm) {
+		for (var six = 20; six <= 24; six += 2) {
+			var w = six / 16 * MM_IN;
+			if (w >= mm - 0.05) { return { label: '1.' + (six - 16), mm: w }; }
+		}
+		return null;
 	}
 
 	/* Range checks for typed measurements (all in mm). Outside the range the
@@ -1281,6 +1395,15 @@
 			if (userSet) { trackResult('bangle', b.label, b.mm, method, method === 'match' ? (calibrated ? 'yes' : 'no') : 'n/a'); }
 			if (fit) { fit.refresh(); }
 		}
+		// No standard size fits: a message instead of a size, so nothing can be saved, shared or compared.
+		function noSize(html) {
+			lastBangle = null;
+			result.innerHTML = html;
+			if (fit) { fit.refresh(); }
+		}
+		function babyMessage(what, mm, baby) {
+			return '<p class="rbs-fit-res warn">' + what + ' ' + fmt(mm) + ' mm across. That is below our chart, which starts at size ' + data.bangles[0].label + ' (' + fmt(data.bangles[0].mm) + ' mm). The nearest baby size is about ' + baby.label + ' (' + fmt(baby.mm) + ' mm); few shops stock it, so ask the jeweller. See the <a href="' + (data.home || '') + '/kids-bangle-size-chart/">kids bangle size chart</a>.</p>';
+		}
 		function drawMatch() {
 			var b = data.bangles[idx];
 			reserveStage(stage, data.bangles[data.bangles.length - 1].mm);
@@ -1311,17 +1434,20 @@
 			}
 			var d = circMm / Math.PI;
 			var b = nearestBangleUp(d);
+			var top = data.bangles[data.bangles.length - 1];
+			if (!b) {
+				noSize('<p class="rbs-fit-res warn">Your hand is about ' + fmt(d) + ' mm across. That is larger than size ' + top.label + ' (' + fmt(top.mm) + ' mm), the biggest standard size, so no standard bangle will slide on. Ask the jeweller for a made-to-order kada at least ' + Math.ceil(d) + ' mm wide inside, or an openable bangle.</p>');
+				return;
+			}
+			var baby = babyBangle(d);
+			if (baby) { noSize(babyMessage('This hand is about', d, baby)); return; }
 			var bi = data.bangles.indexOf(b);
 			var lower = bi > 0 ? data.bangles[bi - 1] : null;
 			// Hand only just over the size below: a soft glass chudi can be rolled on, rigid gold cannot.
 			var roll = lower && d - lower.mm <= 1 && d <= b.mm
 				? ' Very close to size ' + lower.label + ': a thin glass chudi can often be rolled on in ' + lower.label + ', but for a rigid gold bangle or kada buy ' + b.label + '.'
 				: '';
-			var top = data.bangles[data.bangles.length - 1];
-			var over = d > top.mm + 0.3
-				? ' That is larger than size ' + top.label + ' (' + fmt(top.mm) + ' mm), the biggest standard size: ask the jeweller for a made-to-order kada or an openable bangle.'
-				: '';
-			show(b, '<p class="rbs-note">Your hand circumference ' + fmt(circMm) + ' mm ≈ ' + fmt(d) + ' mm across. The bangle must be at least this wide inside.' + roll + over + ' Hands are not round, so this is an estimate: if you have a bangle that fits, use "Match a bangle I own" for a better result.</p>');
+			show(b, '<p class="rbs-note">Your hand circumference ' + fmt(circMm) + ' mm ≈ ' + fmt(d) + ' mm across. The bangle must be at least this wide inside.' + roll + ' Hands are not round, so this is an estimate: if you have a bangle that fits, use "Match a bangle I own" for a better result.</p>');
 		}
 		convertOnUnitChange($('.rbs-hand-val', panel), $('.rbs-hand-unit', panel), handToMm);
 		$('.rbs-hand-val', panel).addEventListener('input', function () { userSet = true; fromHand(); });
@@ -1350,6 +1476,13 @@
 			}
 			userSet = true;
 			var b = nearestBangleUp(mm - 0.8); // within 0.8 mm of a size counts as that size (photo error is about ±1 mm)
+			var baby = babyBangle(mm - 0.8);
+			if (!b || baby) {
+				var last = data.bangles[data.bangles.length - 1];
+				noSize(baby ? babyMessage('From your photo the bangle measures about', mm, baby)
+					: '<p class="rbs-fit-res warn">From your photo the bangle measures about ' + fmt(mm) + ' mm across the inside. That is larger than size ' + last.label + ' (' + fmt(last.mm) + ' mm), the biggest standard size, so ask the jeweller for a made-to-order size. If that seems wrong, check the coin and both circles.</p>');
+				return;
+			}
 			show(b, '<p class="rbs-note">From your photo the bangle measures about <strong>' + fmt(mm) + ' mm</strong> across the inside. A photo is usually right to within about 1 mm if it was taken from straight above. If the result is between two sizes, measure once more with a new photo.</p>', 'photo');
 		});
 		var fit = null;

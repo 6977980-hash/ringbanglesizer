@@ -167,6 +167,40 @@ function rec(tool, cse, expect, shown, pass) { results.push({ tool, cse, expect,
   { const o = await ringMm(173, 'd'); rec('Ring mm', '173 mm (comma lost)', 'mm / inch + dot hint', o.slice(0, 160), /Check the unit \(mm \/ inch\)/.test(o) && /Use a dot for decimals \(17\.3\)/.test(o)); }
   await page.fill(`${R} .rbs-mm-val`, ''); await page.focus(`${R} .rbs-mm-val`); await page.keyboard.type('17,3');
   { const o = (await page.textContent(`${R} .rbs-result`)).replace(/\s+/g, ' '); const b = await big(R); rec('Ring mm', 'typed 17,3', 'dot hint, no size', b || o.slice(0, 80), !b && /Use a dot for decimals/.test(o)); }
+  // --- ChatGPT audit 3 (2026-12-25), batch 1 ---
+  // V-01: the converter shows no size outside the chart
+  for (const [sys, v, want] of [['mm',1,''],['mm',13.6,''],['mm',13.7,'US 3'],['mm',17.3,'US 7'],['mm',24.2,'US 15'],['mm',24.3,''],['mm',100,''],['mm',-5,''],['circ',10,''],['circ',54.3,'US 7'],['in',9,''],['in',0.68,'US 7'],['cin',9,'']]) {
+    await page.selectOption('#c .rbs-conv-from', sys); await page.fill('#c .rbs-conv-num', String(v));
+    const o = (await page.textContent('#c .rbs-conv-out')).replace(/\s+/g, ' ').trim(); const table = !!(await page.$('#c .rbs-conv-out table'));
+    rec('Converter range', `${sys} ${v}`, want || 'warning, no size', o.slice(0, 60), want ? table && o.startsWith(want + ' =') : !table && /^No size shown.*outside the normal/.test(o));
+  }
+  // V-02, V-03, N-01: the whole text must make sense (compared with US 7)
+  await ringMm(17.3, 'd');
+  const unread = /^Could not read/, range = /^That is outside the range/;
+  for (const [v, re] of [
+    ['-17.3 mm',unread],['-60 mm',unread],['US -7',unread],['−17.3 mm',unread],['US 7 garbage',unread],['2 99/1',unread],['US 7 9/1',unread],['US 7 4/4',unread],['1e5',unread],['7..5',unread],['XL',unread],['UK 14',unread],['17.3 mm 99',unread],
+    ['US 100',range],['US 54',range],['India 54',range],['JP 99',range],['EU 100',range],['27 mm',range],['5 inch',range],
+    ['US 7 (EU 54)',/^Fits: same size.*US 7 \(17\.3/],['EU 54 / US 7',/^Fits.*EU 54/],['US 7 / EU 54',/^Fits.*US 7/],['US 7, UK N½, EU 54',/^Fits.*US 7/],['US 7 EU 54',/^Fits.*US 7/],['UK N½ (US 7)',/^Fits.*N½/],['7 (17.3 mm)',/^Fits.*17\.3 mm inner/],['14 (17.2 mm)',/^Fits.*17\.2 mm inner/],['US 7 (EU 60)',/do not match each other/],
+    ['US7',/^Fits.*US 7/],['EU54',/^Fits.*EU 54/],['IT14',/^Fits.*Italy/],['US14',/^Too big.*US 14/],['India14',/^Fits.*India 14/],['IN 14',/^Fits.*India 14/],['14 in',/^Fits.*India 14/],['US-7',/^Fits.*US 7/],['7 US',/^Fits.*US 7/],['54 EU',/^Fits.*EU 54/],['India / Pakistan 14',/^Fits.*India 14/],['US / Canada 7',/^Fits.*US 7/],['U.S. 7',/^Fits.*US 7/],
+    ['0.68 inch',/^Fits.*0\.68 in across \(17\.3/],['0.68"',/^Fits.*0\.68 in across/],['0.68 in',/^Fits.*0\.68 in across/],['2.14 in',/^Fits.*2\.14 in around/],['17,3',/^Fits.*17\.3 mm inner/],['17,3 mm',/^Fits.*17\.3 mm inner/],['17.3mm',/^Fits: same/],['1.73 cm',/^Fits: same/],['54 mm',/^Fits.*around/],['17.3 mm diameter',/^Fits: same/],['54.3 mm circumference',/^Fits: same/],
+    ['7½',/US 7½/],['7 1/2',/US 7½/],['size 7',/^Fits.*US 7/],['N 1/2',/^Fits.*N½/],['UK Z+3',/^Too big.*Z\+3/],['Z',/UK Z /],['JP 14',/^Fits.*Japan 14/],['DE 54',/^Fits.*German 54/],['IT 54',/^Fits.*EU 54/],['ISO 54',/^Fits.*EU 54/],['FR 54',/^Fits.*EU 54/],
+    ['EU 14',/^EU sizes run from about 41 to 76, so 14 is not an EU size/],['EU14',/^EU sizes run/],['EU 37',/^EU sizes run/],['EU 38',/^Too small.*EU 38/],
+  ]) { const o = await fit(R, v); rec('Shop size reader (ring)', v, String(re), o.slice(0, 120), re.test(o)); }
+  await fit(R, 'EU 14'); await page.click(`${R} .rbs-fit-pick[data-v="IT 14"]`);
+  { const o = (await page.textContent(`${R} .rbs-fit-out`)).trim(); rec('Shop size reader (ring)', 'EU 14 → Italy button', 'Fits', o.slice(0, 60), /^Fits.*Italy/.test(o)); }
+  await fit(R, '');
+  await page.click(`${B} .rbs-method[data-m="hand"]`); await hand(18.4, 'cm');
+  for (const [v, re] of [
+    ['-60 mm',unread],['-2.6',unread],['2 99/1',unread],['2.6 garbage',unread],['2.6.8',unread],['26',unread],['2 0/5',unread],['105 mm',range],['20 inch',range],
+    ['2.6',/^Fits.*2\.6 \(60\.3/],['2/6',/^Fits.*2\.6 \(60\.3/],['2-6',/^Fits.*2\.6/],['2 - 6',/^Fits.*2\.6/],['2:6',/^Fits.*2\.6/],['2 6',/^Fits.*2\.6/],['2,6',/^Fits.*2\.6/],['2 6/16',/^Fits.*60\.3/],['2 3/8',/^Fits.*60\.3/],['2⅜',/^Fits.*60\.3/],['2.375 in',/^Fits.*60\.3/],['6.2 cm',/^Fits.*62\.0/],['6.2',/^Fits.*62\.0/],['60 mm',/^Fits/],['19 cm',/190\.0 mm around/],['7.5 in',/^Fits.*7\.5 in around \(60\.6/],
+    ['2.6 (60.3 mm)',/^Fits.*60\.3 mm inner/],['2.6 / 60 mm',/^Fits.*60\.0 mm inner/],['size 2.6 bangle',/^Fits.*2\.6/],['2.6 kangan',/^Fits.*2\.6/],['2.12',/2\.12 \(69\.9/],
+  ]) { const o = await fit(B, v); rec('Shop size reader (bangle)', v, String(re), o.slice(0, 120), re.test(o)); }
+  // V-04, N-02: no size (and nothing to save, share or compare) when no standard bangle fits
+  for (const [v, want] of [[10,/about 1\.6 \(34\.9/],[11.9,/about 1\.8 \(38\.1/],[12.1,'Size 1.10'],[25.9,'Size 3.4'],[26.0,/larger than size 3\.4/],[30,/larger than size 3\.4.*at least 96 mm/]]) {
+    const o = await hand(v, 'cm'); const b = await big(B); const btns = (await page.$$(`${B} .rbs-save, ${B} .rbs-share, ${B} .rbs-card-btn`)).length; const f = await fit(B, '3.4');
+    rec('Bangle limits', `hand ${v} cm`, String(want), b || o.slice(0, 90), typeof want === 'string' ? b === want && btns === 3 : !b && btns === 0 && want.test(o) && /^Find your own size/.test(f));
+  }
+  await fit(B, '');
   // F-L01: ask link uses #ask=
   await page.click(`${R} details.rbs-ask summary`);
   await page.fill(`${R} .rbs-ask-name`, 'Test Name');
@@ -183,6 +217,19 @@ function rec(tool, cse, expect, shown, pass) { results.push({ tool, cse, expect,
   await page.click(`${B} .rbs-photo-tabs [data-t="coin"]`);
   await page.click(`${B} .rbs-m-photo .rbs-step[data-d="1"]`);
   { const b = await big(B); rec('Bangle photo', 'coin + bangle fitted', 'a size', b, /^Size /.test(b)); }
+  // V-04, N-02: photo limits. Coin circle = 100 px, so the bangle circle sets the measured mm.
+  await page.selectOption(`${B} .rbs-photo-coin`, 'in10'); // 27 mm
+  async function photo(mm) {
+    for (const [t, px] of [['coin', 100], ['bangle', mm / 27 * 100]]) {
+      await page.click(`${B} .rbs-photo-tabs [data-t="${t}"]`);
+      await page.$eval(`${B} .rbs-photo-r`, (e, x) => { e.max = 5000; e.step = 'any'; e.value = x; e.dispatchEvent(new Event('input')); }, px);
+    }
+    return (await page.textContent(`${B} .rbs-result`)).replace(/\s+/g, ' ');
+  }
+  for (const [mm, want] of [[29.5,/outside normal bangle sizes/],[30.5,/below our chart.*about 1\.4 /],[38,/below our chart.*about 1\.8 /],[41.3,'Size 1.10'],[60.3,'Size 2.6'],[61,'Size 2.6'],[61.3,'Size 2.8'],[82.6,'Size 3.4'],[83.4,'Size 3.4'],[83.6,/larger than size 3\.4/],[89.9,/larger than size 3\.4/],[90.5,/outside normal bangle sizes/]]) {
+    const o = await photo(mm); const b = await big(B); const btns = (await page.$$(`${B} .rbs-save, ${B} .rbs-share, ${B} .rbs-card-btn`)).length;
+    rec('Bangle limits', `photo ${mm} mm`, String(want), b || o.slice(0, 90), typeof want === 'string' ? b === want && btns === 3 : !b && btns === 0 && want.test(o));
+  }
   rec('Console', 'all tools', 'no errors', errors.join(' | ') || 'none', errors.length === 0);
   // F-T18: India visitor → hand in cm, 20
   {
