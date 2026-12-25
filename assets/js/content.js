@@ -13,6 +13,21 @@
 		var x = parseFloat(a), y = parseFloat(b);
 		return /^\d+(\.\d+)?$/.test(a) && /^\d+(\.\d+)?$/.test(b) && x === y && a.split('.')[1] !== '10' && b.split('.')[1] !== '10';
 	}
+	// A table that scrolls sideways must be reachable with the keyboard; one that fits must not add a Tab stop.
+	document.querySelectorAll('.rbs-table-wrap').forEach(function (w) {
+		function reach() {
+			if (w.scrollWidth > w.clientWidth + 1) {
+				var cap = w.querySelector('caption');
+				w.setAttribute('tabindex', '0');
+				w.setAttribute('role', 'region');
+				w.setAttribute('aria-label', (cap ? cap.textContent.trim() : 'Size table') + ', scrolls sideways');
+			} else {
+				['tabindex', 'role', 'aria-label'].forEach(function (a) { w.removeAttribute(a); });
+			}
+		}
+		reach();
+		window.addEventListener('resize', reach);
+	});
 	document.querySelectorAll('.rbs-tw').forEach(function (tw) {
 		var wrap = tw.querySelector('.rbs-table-wrap'), table = wrap.querySelector('table');
 		var rows = table.tBodies[0] ? Array.prototype.slice.call(table.tBodies[0].rows) : [];

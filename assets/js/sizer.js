@@ -158,10 +158,16 @@
 	// Save / share / chart buttons under a result.
 	var lastName = 'Me';
 	var lastFinger = '';
-	function resultActions(kind, label, shareText) {
+	// ready: false while the tool still shows its starting size, which is nobody's result yet.
+	function resultActions(kind, label, shareText, ready) {
 		// Absolute links: inside the embeddable widget a relative link would point at the host site.
 		var home = data.home || '';
 		var chart = home + (kind === 'bangle' ? '/bangle-size-chart/' : '/ring-size-chart/');
+		var chartLink = '<a class="rbs-chart-link" href="' + chart + '">Full size chart →</a>';
+		var gift = '<p class="rbs-gift"><a href="' + home + '/blog/find-ring-size-secretly/">Sizing someone else for a surprise? Find their size secretly →</a></p>';
+		if (!ready) {
+			return '<div class="rbs-actions"><button type="button" class="rbs-btn secondary rbs-confirm">Yes, this is my size</button>' + chartLink + '</div>' + gift;
+		}
 		return '<div class="rbs-save-row">' +
 			'<label class="rbs-name-label">Whose size? <input type="text" class="rbs-name" maxlength="24" value="' + escHtml(lastName) + '" autocomplete="off"></label>' +
 			(kind === 'ring' ? '<label class="rbs-name-label">Which finger? <select class="rbs-finger">' + fingerSelect(lastFinger) + '</select></label>' : '') +
@@ -170,9 +176,8 @@
 			'<div class="rbs-actions">' +
 			'<button type="button" class="rbs-btn secondary rbs-card-btn">Size card</button>' +
 			'<button type="button" class="rbs-btn secondary rbs-share" data-text="' + shareText.replace(/"/g, '&quot;') + '">Share</button>' +
-			'<a class="rbs-chart-link" href="' + chart + '">Full size chart →</a>' +
-			'</div>' +
-			'<p class="rbs-gift"><a href="' + home + '/blog/find-ring-size-secretly/">Sizing someone else for a surprise? Find their size secretly →</a></p>';
+			chartLink +
+			'</div>' + gift;
 	}
 	// onSaved(): called after a save so the panel can refresh its saved-size chips.
 	// card: { kind, title, big, rows: [[k, v]…] } for the downloadable size card.
@@ -195,6 +200,14 @@
 				if (onSaved) { onSaved(who); }
 			});
 		}
+		var yes = $('.rbs-confirm', box);
+		if (yes) {
+			yes.addEventListener('click', function () {
+				card.confirm();
+				var next = $('.rbs-save', box);
+				if (next) { next.focus(); } // the button is gone, keep keyboard users in place
+			});
+		}
 		var cardBtn = $('.rbs-card-btn', box);
 		if (cardBtn && card) {
 			cardBtn.addEventListener('click', function () {
@@ -208,7 +221,8 @@
 			share.addEventListener('click', function () {
 				var text = share.getAttribute('data-text');
 				if (card) { trackAction('share', card.kind); }
-				var url = location.origin + location.pathname;
+				// Inside the widget the address is the bare /embed/ page, so share the full tool instead.
+				var url = /^\/embed\//.test(location.pathname) ? siteHome() + (card && card.kind === 'bangle' ? '/bangle-size-calculator/' : '/') : location.origin + location.pathname;
 				if (navigator.share) {
 					navigator.share({ title: document.title, text: text, url: url }).catch(function () {});
 				} else {
@@ -524,7 +538,8 @@
 		return best;
 	}
 	function usText(n) {
-		var w = Math.floor(n), q = Math.round((n - w) * 4);
+		n = Math.round(n * 4) / 4; // to a quarter first, so 7.99 reads as 8, not 7
+		var w = Math.floor(n), q = (n - w) * 4;
 		return 'US ' + w + (['', '¼', '½', '¾'][q] || '');
 	}
 	function ukByLetter(label) {
@@ -764,7 +779,7 @@
 			if (!mine) { out.innerHTML = '<p class="rbs-note">Find your own size above first, then compare it here.</p>'; return; }
 			var v = fitVerdict(kind, shop.mm, mine.mm);
 			out.innerHTML = '<p class="rbs-fit-res ' + v[0] + '"><strong>' + v[1] + '</strong></p>' +
-				'<p class="rbs-note">Shop size read as ' + escHtml(shop.text) + '. Compared with ' + escHtml(myLabel) + ' (' + fmt(mine.mm) + ' mm). Different brands can vary by about ¼ size.</p>';
+				'<p class="rbs-note">Shop size read as ' + escHtml(shop.text) + '. Compared with ' + escHtml(myLabel) + ' (' + fmt(mine.mm) + ' mm). ' + (kind === 'ring' ? 'Different brands can vary by about ¼ size.' : 'Makers can differ a little, so ask the shop for the inside diameter in mm.') + '</p>';
 		}
 		input.addEventListener('input', check);
 		who.addEventListener('change', check);
@@ -857,8 +872,8 @@
 			if (isUpright !== upright) {
 				upright = isUpright;
 				help.innerHTML = upright
-					? 'Hold any credit, debit or ID card <strong>upright</strong> against the screen. Drag the slider until the drawn card is exactly as wide as your card\'s <strong>short side</strong>.'
-					: 'Hold any credit, debit or ID card against the screen. Drag the slider until the drawn card is exactly the width of your card.';
+					? 'Hold a bank card, or an ID card of the same size, <strong>upright</strong> against the screen. Drag the slider until the drawn card is exactly as wide as your card\'s <strong>short side</strong>.'
+					: 'Hold a bank card, or an ID card of the same size, against the screen. Drag the slider until the drawn card is exactly the width of your card.';
 				card.textContent = upright ? 'Match the card\'s short side' : 'Match the card width';
 				card.classList.toggle('upright', upright);
 				$('.rbs-art-wrap', panel).innerHTML = cardArt(upright);
@@ -992,12 +1007,16 @@
 		return /,/.test(input.value) || (!inRange(kind, mm) && inRange(kind, mm / 10));
 	}
 	// When the unit select changes, convert the number already typed instead of re-reading it in the new unit.
+	// The box shows a rounded number after a switch, so the exact mm is kept until the visitor types again.
+	// Returns a reader: the exact mm for the number now in the box.
 	function convertOnUnitChange(input, select, toMm) {
-		var prev = select.value;
+		var prev = select.value, exact = null;
+		input.addEventListener('input', function () { exact = null; }, true);
 		select.addEventListener('change', function () {
 			var v = parseFloat(input.value);
 			if (v) {
-				var mm = toMm(v, prev);
+				var mm = exact === null ? toMm(v, prev) : exact;
+				exact = mm;
 				var back = toMm(1, select.value);
 				var nv = mm / back;
 				var dp = nv < 5 ? 2 : 1; // inches need two decimals (0.68 in), mm and cm one
@@ -1005,6 +1024,7 @@
 			}
 			prev = select.value;
 		}, true);
+		return function () { return exact === null ? toMm(parseFloat(input.value), select.value) : exact; };
 	}
 
 	// Unique ids so each <label for> points at its own input, even with two tools on a page.
@@ -1237,7 +1257,7 @@
 				'<div class="rbs-big">' + approxPre(ax) + ringIn(r, ringSystem) + '</div>' +
 				'<div class="rbs-sub">= ' + others + ' · ' + fmt(r.mm) + ' mm inside</div>' +
 				sendBackButton('ring', ringSizeText, userSet) +
-				resultActions('ring', 'US ' + r.us, ringSizeText + ' Find yours free:') +
+				resultActions('ring', 'US ' + r.us, ringSizeText + ' Find yours free:', userSet) +
 				'<details class="rbs-more"><summary>All sizes and measurements</summary>' +
 				resultTable([
 					['US / Canada', r.us],
@@ -1247,13 +1267,14 @@
 					['Inner diameter', fmt(r.mm) + ' mm (' + fmt(r.mm / MM_IN, 2) + ' in)'],
 					['Inner circumference', fmt(r.circ) + ' mm']
 				]) + '</details>' +
-				'<p class="rbs-note">' + (fromMm ? '' : 'After calibration the sizer is designed to be within about ±¼ size. ') + 'Fingers swell in heat and in the evening; measure at room temperature.</p>';
+				'<p class="rbs-note">' + (fromMm ? '' : 'With careful card calibration the sizer is designed to be within about ±¼ size (a coin is less exact). ') + 'Fingers swell in heat and in the evening; measure at room temperature.</p>';
 			$('.rbs-sys-sel', result).addEventListener('change', function (e) {
 				ringSystem = e.target.value;
 				store(SYSTEM_KEY, ringSystem);
 				show(lastRing, lastFromMm);
 			});
 			wireActions(result, function () { paintSaved(); if (fit) { fit.refresh(); } }, {
+				confirm: function () { chosen[fromMm ? 'mm' : 'match'] = true; show(r, fromMm); },
 				kind: 'ring', title: ax ? 'approximate ring size' : 'ring size', big: ringIn(r, ringSystem),
 				rows: [['US / Canada', String(r.us)], ['UK / Australia', r.uk], ['EU / ISO', String(r.eu)], ['India / Pakistan', String(r.india)], ['Inside diameter', fmt(r.mm) + ' mm'], ['Inside circumference', fmt(r.circ) + ' mm']]
 			});
@@ -1286,9 +1307,8 @@
 		function fromMm() {
 			var input = $('.rbs-mm-val', panel);
 			var v = parseFloat(input.value);
-			var t = $('.rbs-mm-type', panel).value;
 			if (isNaN(v)) { clearRing(badNumber(input) ? commaWarning('17.3') : ''); return; }
-			var d = ringToMm(v, t);
+			var d = readMm();
 			if (!inRange('ring', d)) { clearRing(rangeWarning('a ring (11–26 mm or 0.43–1.02 in across, 35–82 mm or 1.4–3.2 in around)', 'mm / inch', looksLikeComma(input, 'ring', d), '17.3')); return; }
 			// Outside the chart (US 3 to US 15): an estimate and the jeweller, not the "closest" end of the chart.
 			var lo = data.rings[0], hi = data.rings[data.rings.length - 1];
@@ -1302,7 +1322,7 @@
 			}
 			show(nearestRing(d), true);
 		}
-		convertOnUnitChange($('.rbs-mm-val', panel), $('.rbs-mm-type', panel), ringToMm);
+		var readMm = convertOnUnitChange($('.rbs-mm-val', panel), $('.rbs-mm-type', panel), ringToMm);
 		$('.rbs-mm-val', panel).addEventListener('input', function () { chosen.mm = true; fromMm(); });
 		$('.rbs-mm-type', panel).addEventListener('change', fromMm);
 
@@ -1392,7 +1412,7 @@
 				'<div class="rbs-big">' + approxPre(ax) + 'Size ' + b.label + '</div>' +
 				'<div class="rbs-sub">= ' + fmt(b.mm) + ' mm (' + fmt(b.inch, 3) + ' in) inside · ' + b.fit + '</div>' +
 				sendBackButton('bangle', bangleSizeText, userSet) +
-				resultActions('bangle', 'Size ' + b.label, bangleSizeText + ' Find yours free:') +
+				resultActions('bangle', 'Size ' + b.label, bangleSizeText + ' Find yours free:', userSet) +
 				'<details class="rbs-more"><summary>All measurements</summary>' +
 				resultTable([
 					['Indian bangle size', b.label],
@@ -1402,6 +1422,7 @@
 				]) + '</details>' + (extra || '') +
 				'<p class="rbs-note">Adult bangle sizes step by 2/16 inch (about 3.2 mm). If you are between sizes, choose the larger one for a bangle that slides over the hand.</p>';
 			wireActions(result, function () { paintSaved(); if (fit) { fit.refresh(); } }, {
+				confirm: function () { chosen[method] = true; show(b, extra, method); },
 				kind: 'bangle', title: ax ? 'approximate bangle size' : 'bangle size', big: 'Size ' + b.label,
 				rows: [['Indian size', b.label], ['Inside diameter', fmt(b.mm) + ' mm'], ['In centimetres', fmt(b.mm / 10, 2) + ' cm'], ['In inches', fmt(b.inch, 3) + ' in'], ['Inside circumference', fmt(b.mm * Math.PI) + ' mm'], ['Typical fit', b.fit]]
 			});
@@ -1438,9 +1459,8 @@
 		function fromHand() {
 			var input = $('.rbs-hand-val', panel);
 			var v = parseFloat(input.value);
-			var u = $('.rbs-hand-unit', panel).value;
 			if (isNaN(v)) { noSize(badNumber(input) ? commaWarning('18.4') : ''); return; }
-			var circMm = handToMm(v, u);
+			var circMm = readHand();
 			if (!inRange('hand', circMm)) {
 				noSize(rangeWarning('a hand (10–30 cm / 4–12 in around)', 'cm / inch', looksLikeComma(input, 'hand', circMm), '18.4'));
 				return;
@@ -1462,7 +1482,7 @@
 				: '';
 			show(b, '<p class="rbs-note">Your hand circumference ' + fmt(circMm) + ' mm ≈ ' + fmt(d) + ' mm across. The bangle must be at least this wide inside.' + roll + ' Hands are not round, so this is an estimate: if you have a bangle that fits, use "Match a bangle I own" for a better result.</p>');
 		}
-		convertOnUnitChange($('.rbs-hand-val', panel), $('.rbs-hand-unit', panel), handToMm);
+		var readHand = convertOnUnitChange($('.rbs-hand-val', panel), $('.rbs-hand-unit', panel), handToMm);
 		$('.rbs-hand-val', panel).addEventListener('input', function () { chosen.hand = true; fromHand(); });
 		$('.rbs-hand-unit', panel).addEventListener('change', fromHand);
 
@@ -1534,7 +1554,6 @@
 
 		function calc() {
 			var v = parseFloat($('.rbs-wrist-val', panel).value);
-			var u = $('.rbs-wrist-unit', panel).value;
 			var t = $('.rbs-wrist-type', panel).value;
 			if (t === 'bangle') {
 				// A rigid bangle has to pass over the folded hand, so the wrist cannot size it.
@@ -1544,7 +1563,7 @@
 			}
 			var input = $('.rbs-wrist-val', panel);
 			if (isNaN(v)) { result.innerHTML = badNumber(input) ? commaWarning('16.5') : ''; return; }
-			var inch = u === 'in' ? v : v / 2.54;
+			var inch = readWrist() / MM_IN;
 			if (!inRange('wrist', inch * MM_IN)) { result.innerHTML = rangeWarning('a wrist (10–28 cm / 4–11 in around)', 'cm / inch', looksLikeComma(input, 'wrist', inch * MM_IN), '16.5'); return; }
 			var add = t === 'chain' ? [0.5, 0.75, 1.25] : [0.25, 0.5, 0.75];
 			function both(x) { return fmt(x, 2) + ' in / ' + fmt(x * 2.54, 1) + ' cm'; }
@@ -1557,7 +1576,7 @@
 			result.innerHTML = '<div class="rbs-big">' + both(inch + add[1]) + '</div>' + resultTable(rows) +
 				'<p class="rbs-note">Standard women\'s bracelets are 7 in (17.8 cm); men\'s are 8–8.5 in (20–21.5 cm).</p>';
 		}
-		convertOnUnitChange($('.rbs-wrist-val', panel), $('.rbs-wrist-unit', panel), function (x, unit) { return unit === 'in' ? x * MM_IN : x * 10; });
+		var readWrist = convertOnUnitChange($('.rbs-wrist-val', panel), $('.rbs-wrist-unit', panel), function (x, unit) { return unit === 'in' ? x * MM_IN : x * 10; });
 		['.rbs-wrist-val', '.rbs-wrist-unit', '.rbs-wrist-type'].forEach(function (s) {
 			$(s, panel).addEventListener('input', calc);
 			$(s, panel).addEventListener('change', calc);

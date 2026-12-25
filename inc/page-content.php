@@ -41,7 +41,7 @@ function rbs_core_pages() {
 </ul>
 
 <h2>How accurate is an on-screen ring sizer?</h2>
-<p>After calibration the circle is drawn to within about 0.1 mm, which is finer than the 0.4 mm gap between half sizes. The real limit is how well you line the ring up, so hold the phone flat, use good light and check with a second ring if you have one. The tool is designed to land within about ±¼ size; see <a href="/how-we-measure/">how we measure</a> for the method and its limits.</p>
+<p>On a typical phone, a card-calibrated circle is drawn to within about 0.1 mm, which is finer than the 0.4 mm gap between half sizes. A computer monitor has larger pixels (often about 0.25 mm), so a phone is the better choice. The real limit is how well you line the ring up, so hold the phone flat, use good light and check with a second ring if you have one. The tool is designed to land within about ±¼ size; see <a href="/how-we-measure/">how we measure</a> for the method and its limits.</p>
 
 <h2>Tips for a ring that fits</h2>
 <ul>

@@ -41,8 +41,33 @@
 			return rings[rings.length - 1].mm;
 		}
 		function usLabel(us) {
-			var w = Math.floor(us), q = Math.round((us - w) * 4);
+			us = Math.round(us * 4) / 4;
+			var w = Math.floor(us), q = (us - w) * 4;
 			return w + (['', '¼', '½', '¾'][q] || '');
+		}
+		// The chart row that lists this label (EU 54, India 14, UK N½…), so the converter and the charts agree.
+		function rowFor(sys, label, mm) {
+			var hit = null;
+			rings.forEach(function (r) {
+				var own = sys === 'us' ? usLabel(r.us) : String(r[sys]);
+				if (own === label && (!hit || Math.abs(r.mm - mm) < Math.abs(hit.mm - mm))) { hit = r; }
+			});
+			return hit;
+		}
+		// Labels for a size between the chart rows: nearest US quarter, UK half letter and EU whole mm.
+		function between(sys, label, mm) {
+			var hi = rings[rings.length - 1], over = mm > hi.mm + 0.15;
+			function closest(list) {
+				return list.reduce(function (a, b) { return Math.abs(b[1] - mm) <= Math.abs(a[1] - mm) + 1e-9 ? b : a; })[0];
+			}
+			var eu = Math.round(mm * Math.PI);
+			var x = {
+				us: over ? 'above ' + hi.us : closest(sizeList('us')),
+				uk: over ? 'above ' + hi.uk : closest(sizeList('uk')),
+				eu: eu, india: eu - 40, mm: mm, circ: mm * Math.PI
+			};
+			x[sys] = label;
+			return x;
 		}
 		// Every size a shop might use in each system, as [label, inner diameter mm].
 		function sizeList(sys) {
@@ -98,10 +123,15 @@
 				note += '.</p>';
 			} else {
 				var picked = parseFloat(size.value) || rings[0].mm;
-				r = nearest(picked);
-				var label = size.options[size.selectedIndex] ? size.options[size.selectedIndex].text : '';
-				if (Math.abs(r.mm - picked) > 0.05) {
-					note = '<p class="rbs-conv-note">' + esc(label) + ' is ' + fmt(picked) + ' mm across (' + fmt(picked * Math.PI) + ' mm around). It sits between the chart rows, so the closest standard size is shown; if you are between sizes, choose the larger one.</p>';
+				var text = size.options[size.selectedIndex] ? size.options[size.selectedIndex].text : '';
+				var label = text.replace(/^\S+ /, '');
+				r = rowFor(sys, label, picked);
+				if (!r) {
+					// Not a chart row: show the size itself first, the nearest standard half size separately.
+					var std = nearest(picked);
+					r = between(sys, label, picked);
+					note = '<p class="rbs-conv-note">' + esc(text) + ' is ' + fmt(picked) + ' mm across (' + fmt(picked * Math.PI) + ' mm around); the other systems show their nearest size.</p>' +
+						'<p class="rbs-conv-note"><strong>Closest standard half size: ' + (std.url ? '<a href="' + esc(std.url) + '">US ' + esc(std.us) + '</a>' : 'US ' + esc(std.us)) + '</strong> = UK ' + esc(std.uk) + ' = EU ' + esc(std.eu) + ' (' + fmt(std.mm) + ' mm). Use it only if the shop does not make your exact size.</p>';
 				}
 			}
 			var us = r.url ? '<a href="' + esc(r.url) + '">' + esc(r.us) + '</a>' : esc(r.us);

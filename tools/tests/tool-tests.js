@@ -155,9 +155,9 @@ function rec(tool, cse, expect, shown, pass) { results.push({ tool, cse, expect,
   { const v = await page.inputValue('#c .rbs-conv-num'); const o = (await page.textContent('#c .rbs-conv-out')).trim(); rec('Converter', 'inch circumference default 2.14', 'US 7', v + ' / ' + o.slice(0, 12), v === '2.14' && /^US 7 =/.test(o)); }
   // F-T16: typed ring result has no calibration warning
   await ringMm(17.3, 'd');
-  { const vis = !(await page.$eval(`${R} .rbs-approx`, e => e.classList.contains('rbs-hidden'))); const o = await page.textContent(`${R} .rbs-result`); rec('Ring mm', 'typed: no calibration notes', 'approx hidden, no ±¼ line', `approx ${vis ? 'shown' : 'hidden'}, ±¼ ${/After calibration/.test(o) ? 'shown' : 'hidden'}`, !vis && !/After calibration/.test(o)); }
+  { const vis = !(await page.$eval(`${R} .rbs-approx`, e => e.classList.contains('rbs-hidden'))); const o = await page.textContent(`${R} .rbs-result`); rec('Ring mm', 'typed: no calibration notes', 'approx hidden, no ±¼ line', `approx ${vis ? 'shown' : 'hidden'}, ±¼ ${/card calibration the sizer/.test(o) ? 'shown' : 'hidden'}`, !vis && !/card calibration the sizer/.test(o)); }
   await page.click(`${R} .rbs-method[data-m="match"]`);
-  { const vis = !(await page.$eval(`${R} .rbs-approx`, e => e.classList.contains('rbs-hidden'))); const o = await page.textContent(`${R} .rbs-result`); rec('Ring match', 'match: calibration notes', 'approx + ±¼ shown', `approx ${vis ? 'shown' : 'hidden'}`, vis && /After calibration/.test(o)); }
+  { const vis = !(await page.$eval(`${R} .rbs-approx`, e => e.classList.contains('rbs-hidden'))); const o = await page.textContent(`${R} .rbs-result`); rec('Ring match', 'match: calibration notes', 'approx + ±¼ shown', `approx ${vis ? 'shown' : 'hidden'}`, vis && /card calibration the sizer/.test(o)); }
   await page.click(`${B} .rbs-method[data-m="hand"]`);
   { const vis = !(await page.$eval(`${B} .rbs-approx`, e => e.classList.contains('rbs-hidden'))); rec('Bangle hand', 'typed: no calibration warning', 'hidden', vis ? 'shown' : 'hidden', !vis); }
   // F-T19: unit hint per tool + decimal comma
@@ -245,6 +245,44 @@ function rec(tool, cse, expect, shown, pass) { results.push({ tool, cse, expect,
     await p2.evaluate(() => { sessionStorage.setItem('rbs_ask_landing_name', 'Ayesha'); });
     await p2.goto('file://' + path.join(__dirname, 'tool.html'));
     { const t = await p2.textContent(`${R} .rbs-asked`).catch(() => ''); rec('Ask link', 'landing from sessionStorage', 'greeting', t.slice(0, 40), /Ayesha asked for your ring size/.test(t)); }
+    await ctx.close();
+  }
+  // --- ChatGPT audit 3, batch 3 ---
+  // V-05: switching units never changes the size
+  for (const v of [17.49, 17.1, 18.7]) {
+    await ringMm(v, 'd'); const a = await big(R); const seen = [];
+    for (const u of ['c', 'di', 'ci', 'd', 'ci', 'c', 'd']) { await page.selectOption(`${R} .rbs-mm-type`, u); seen.push(await big(R)); }
+    rec('Unit switch', `ring ${v} mm, all units`, a, [...new Set(seen)].join(' / '), !!a && seen.every(x => x === a));
+  }
+  for (const v of [13, 14.9, 16.9, 17.9]) {
+    await hand(v, 'cm'); const a = await big(B); const seen = [];
+    for (const u of ['in', 'cm', 'in']) { await page.selectOption(`${B} .rbs-hand-unit`, u); seen.push(await big(B)); }
+    rec('Unit switch', `hand ${v} cm, there and back`, a, [...new Set(seen)].join(' / '), !!a && seen.every(x => x === a));
+  }
+  { await ringMm(17.3, 'd'); await page.selectOption(`${R} .rbs-mm-type`, 'di'); await page.fill(`${R} .rbs-mm-val`, '0.75'); const b = await big(R); rec('Unit switch', 'new number after a switch is used', 'US 9', b, /US 9\b/.test(b)); }
+  // V-06: the picked size first, the closest standard half size separately
+  for (const [sys, label, head, std] of [['us', 'US 7', 'US 7 = UK N½ = EU 54', ''], ['us', 'US 7¼', 'US 7¼ = UK O = EU 55', 'US 7.5'], ['us', 'US 14¾', 'US 14¾ = ', 'US 15'],
+    ['eu', 'EU 44', 'US 3 = UK F = EU 44', ''], ['eu', 'EU 54', 'US 7 = UK N½ = EU 54', ''], ['eu', 'EU 55', 'US 7¼ = UK O = EU 55', 'US 7.5'], ['eu', 'EU 76', 'US above 15 = UK above Z+5 = EU 76', 'US 15'],
+    ['uk', 'UK N', 'US 6¾ = UK N = EU 54', 'US 7'], ['uk', 'UK N½', 'US 7 = UK N½ = EU 54', ''], ['uk', 'UK O', 'US 7¼ = UK O = EU 55', 'US 7.5'],
+    ['india', 'India 14', 'US 7 = UK N½ = EU 54', ''], ['india', 'India 15', 'US 7¼ = UK O = EU 55', 'US 7.5']]) {
+    const o = await conv(sys, label); const h = await page.textContent('#c .rbs-conv-big'); const m = /Closest standard half size: (US [\d.]+) =/.exec(o); const s = m ? m[1] : '';
+    rec('Converter exact', label, head + ' | ' + (std || 'no note'), h + ' | ' + (s || 'no note'), h.startsWith(head) && s === std);
+  }
+  // V-07
+  await ringMm(17.3, 'd');
+  for (const [v, t] of [['US 7.99', 'US 8 ('], ['US 7.87', 'US 7¾ ('], ['US 7.88', 'US 8 ('], ['US 8', 'US 8 ('], ['US 7.25', 'US 7¼ (']]) { const o = await fit(R, v); rec('Fit label', v, t, o.slice(0, 110), o.includes('read as ' + t)); }
+  { await page.click(`${B} .rbs-method[data-m="match"]`); const o = await fit(B, '2.8'); rec('Fit label', 'bangle note', 'no ¼ size', o, !/¼/.test(o) && /inside diameter in mm/.test(o)); }
+  // N-04, N-06: nothing to save or share before the visitor has a result; widget shares the full tool
+  for (const [w, kind, url] of [['', 'ring', 'https://ringbanglesizer.com/tool'], ['embed', 'ring', 'https://ringbanglesizer.com/'], ['embed', 'bangle', 'https://ringbanglesizer.com/bangle-size-calculator/']]) {
+    const ctx = await browser.newContext({ locale: 'en-US', viewport: { width: 1200, height: 900 } });
+    await ctx.route('**/*', r => r.fulfill({ contentType: 'text/html; charset=utf-8', body: require('fs').readFileSync(path.join(__dirname, 'tool.html')) }));
+    const p = await ctx.newPage(); p.on('pageerror', e => errors.push(String(e)));
+    await p.addInitScript(() => { navigator.share = d => { window.__s = d.url; return Promise.resolve(); }; });
+    await p.goto(w ? `https://ringbanglesizer.com/embed/${kind}/` : url); const X = kind === 'ring' ? '#r' : '#b';
+    const n0 = await p.locator(`${X} .rbs-save, ${X} .rbs-share, ${X} .rbs-card-btn`).count();
+    await p.click(`${X} .rbs-confirm`); const n1 = await p.locator(`${X} .rbs-save, ${X} .rbs-share, ${X} .rbs-card-btn`).count();
+    await p.click(`${X} .rbs-share`); const s = await p.evaluate(() => window.__s);
+    rec('Save and share', `${w || 'site'} ${kind}`, `0 then 3 buttons, ${url}`, `${n0} then ${n1}, ${s}`, n0 === 0 && n1 === 3 && s === url);
     await ctx.close();
   }
   // --- ChatGPT audit 3, batch 2: analytics events (V-08, V-11). A fake clock skips the 6 s wait. ---
