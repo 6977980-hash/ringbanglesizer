@@ -247,6 +247,40 @@ function rec(tool, cse, expect, shown, pass) { results.push({ tool, cse, expect,
     { const t = await p2.textContent(`${R} .rbs-asked`).catch(() => ''); rec('Ask link', 'landing from sessionStorage', 'greeting', t.slice(0, 40), /Ayesha asked for your ring size/.test(t)); }
     await ctx.close();
   }
+  // --- ChatGPT audit 3, batch 2: analytics events (V-08, V-11). A fake clock skips the 6 s wait. ---
+  {
+    const ctx = await browser.newContext({ locale: 'en-US', viewport: { width: 1200, height: 900 } });
+    await ctx.addInitScript(() => { window.__t = []; const st = window.setTimeout, ct = window.clearTimeout;
+      window.setTimeout = (f, ms, ...a) => { if (ms === 6000) { window.__t.push(f); return -window.__t.length; } return st(f, ms, ...a); };
+      window.clearTimeout = id => { if (id < 0) { window.__t[-id - 1] = null; } else { ct(id); } }; });
+    async function events(fn) {
+      const p = await ctx.newPage(); p.on('pageerror', e => errors.push(String(e)));
+      await p.goto('file://' + path.join(__dirname, 'tool.html'));
+      const flush = () => p.evaluate(() => { const l = window.__t; window.__t = []; l.forEach(f => f && f()); });
+      await fn(p, flush); await flush();
+      const ev = await p.evaluate(() => (window.dataLayer || []).filter(x => x[1] === 'rbs_size_result').map(x => x[2]));
+      await p.close(); return ev;
+    }
+    const mmTab = async (p, v) => { await p.click('#r .rbs-method[data-m="mm"]'); await p.fill('#r .rbs-mm-val', v); };
+    const handTab = async (p, v) => { await p.click('#b .rbs-method[data-m="hand"]'); await p.selectOption('#b .rbs-hand-unit', 'cm'); await p.fill('#b .rbs-hand-val', v); };
+    const sizes = ev => ev.map(e => e.rbs_kind + ' ' + e.rbs_size + ' ' + e.rbs_method).join(', ');
+    for (const [name, want, fn] of [
+      ['valid', 'ring US 8 mm', async p => { await mmTab(p, '18.1'); }],
+      ['valid then invalid', '', async p => { await mmTab(p, '18.1'); await p.fill('#r .rbs-mm-val', '100'); }],
+      ['valid then outside chart', '', async p => { await mmTab(p, '18.1'); await p.fill('#r .rbs-mm-val', '12'); }],
+      ['valid then cleared', '', async p => { await mmTab(p, '18.1'); await p.fill('#r .rbs-mm-val', ''); }],
+      ['only invalid', '', async p => { await mmTab(p, '100'); }],
+      ['typed, then Match tab (starting size)', '', async p => { await mmTab(p, '18.1'); await p.click('#r .rbs-method[data-m="match"]'); }],
+      ['A, B, A', 'ring US 8 mm, ring US 7 mm, ring US 8 mm', async (p, flush) => { await mmTab(p, '18.1'); await flush(); await p.fill('#r .rbs-mm-val', '17.3'); await flush(); await p.fill('#r .rbs-mm-val', '18.1'); }],
+      ['same size twice', 'ring US 8 mm', async (p, flush) => { await mmTab(p, '18.1'); await flush(); await p.fill('#r .rbs-mm-val', '18.2'); }],
+      ['ring and bangle on one page', 'ring US 8 mm, bangle 2.6 hand', async p => { await mmTab(p, '18.1'); await handTab(p, '18.4'); }],
+      ['hand then too large', '', async p => { await handTab(p, '18.4'); await p.fill('#b .rbs-hand-val', '30'); }],
+      ['tool closed (tab change)', '', async p => { await mmTab(p, '18.1'); await p.click('#r .rbs-tab[data-tab="bangle"]'); }],
+    ]) { const ev = await events(fn); rec('Analytics', name, want || 'no event', sizes(ev) || 'no event', sizes(ev) === want); }
+    const ev = await events(async p => { await mmTab(p, '18.1'); });
+    rec('Analytics', 'event fields', 'kind, size, method, calibrated', Object.keys(ev[0]).join(','), Object.keys(ev[0]).join(',') === 'rbs_kind,rbs_size,rbs_method,rbs_calibrated');
+    await ctx.close();
+  }
   await browser.close();
   let pass = 0;
   for (const r of results) { if (r.pass) pass++; console.log(`${r.pass ? 'PASS' : 'FAIL'} | ${r.tool} | ${r.cse} | expected: ${r.expect} | shown: ${r.shown}`); }

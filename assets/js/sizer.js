@@ -231,16 +231,23 @@
 		} catch (e) {}
 	}
 	// A result counts once the visitor has stopped changing it for a few seconds.
-	var resultTimer = null, lastTracked = '';
-	// cal: 'yes' / 'no' for on-screen matching, 'n/a' for typed measurements.
-	function trackResult(kind, size, mm, method, cal) {
-		clearTimeout(resultTimer);
-		resultTimer = setTimeout(function () {
-			var key = kind + '|' + size;
-			if (key === lastTracked) { return; }
-			lastTracked = key;
-			track('rbs_size_result', { rbs_kind: kind, rbs_size: size, rbs_mm: Math.round(mm * 10) / 10, rbs_method: method, rbs_calibrated: cal });
-		}, 6000);
+	// Each tool has its own timer, and cancel() stops it when the result is cleared or the tool is closed.
+	var lastTracked = {};
+	function resultTracker(kind) {
+		var timer = null;
+		return {
+			cancel: function () { clearTimeout(timer); },
+			// cal: 'yes' / 'no' for on-screen matching, 'n/a' for typed measurements.
+			// Only the size on the chart is sent, never the measurement itself.
+			result: function (size, method, cal) {
+				clearTimeout(timer);
+				timer = setTimeout(function () {
+					if (lastTracked[kind] === size) { return; }
+					lastTracked[kind] = size;
+					track('rbs_size_result', { rbs_kind: kind, rbs_size: size, rbs_method: method, rbs_calibrated: cal });
+				}, 6000);
+			}
+		};
 	}
 	function trackAction(action, kind) { track('rbs_size_action', { rbs_action: action, rbs_kind: kind }); }
 
@@ -1213,9 +1220,11 @@
 		var result = $('.rbs-result', panel);
 
 		var lastRing = null, lastFromMm = false;
-		var userSet = false; // only results the visitor chose are counted, not the starting size
+		var tracker = resultTracker('ring');
+		var chosen = { match: false, mm: false }; // per method: the starting size is not the visitor's result
 		function show(r, fromMm) {
 			lastRing = r; lastFromMm = fromMm;
+			var userSet = fromMm ? chosen.mm : chosen.match;
 			var others = ['us', 'uk', 'eu', 'in'].filter(function (k) { return k !== ringSystem; })
 				.map(function (k) { return ringIn(r, k); }).join(' · ');
 			var picker = '<label class="rbs-sys">Show sizes for <select class="rbs-sys-sel">' +
@@ -1249,7 +1258,7 @@
 				rows: [['US / Canada', String(r.us)], ['UK / Australia', r.uk], ['EU / ISO', String(r.eu)], ['India / Pakistan', String(r.india)], ['Inside diameter', fmt(r.mm) + ' mm'], ['Inside circumference', fmt(r.circ) + ' mm']]
 			});
 			wireSendBack(result);
-			if (userSet) { trackResult('ring', 'US ' + r.us, r.mm, fromMm ? 'mm' : 'match', fromMm ? 'n/a' : (calibrated ? 'yes' : 'no')); }
+			if (userSet) { tracker.result('US ' + r.us, fromMm ? 'mm' : 'match', fromMm ? 'n/a' : (calibrated ? 'yes' : 'no')); } else { tracker.cancel(); }
 			if (fit) { fit.refresh(); }
 		}
 		function drawMatch() {
@@ -1259,10 +1268,10 @@
 			range.setAttribute('aria-valuetext', 'US ' + r.us + ', UK ' + r.uk + ', ' + fmt(r.mm) + ' mm');
 			show(r, false);
 		}
-		range.addEventListener('input', function () { userSet = true; idx = parseInt(range.value, 10); drawMatch(); setStep(root, 3); });
+		range.addEventListener('input', function () { chosen.match = true; idx = parseInt(range.value, 10); drawMatch(); setStep(root, 3); });
 		panel.querySelectorAll('.rbs-m-match .rbs-step').forEach(function (b) {
 			b.addEventListener('click', function () {
-				userSet = true;
+				chosen.match = true;
 				idx = Math.min(data.rings.length - 1, Math.max(0, idx + parseInt(b.getAttribute('data-d'), 10)));
 				range.value = idx; drawMatch(); setStep(root, 3);
 			});
@@ -1270,6 +1279,7 @@
 		function ringToMm(v, t) { return t === 'c' ? v / Math.PI : (t === 'di' ? v * MM_IN : (t === 'ci' ? v * MM_IN / Math.PI : v)); }
 		function clearRing(html) {
 			lastRing = null;
+			tracker.cancel();
 			result.innerHTML = html || '';
 			if (fit) { fit.refresh(); }
 		}
@@ -1293,7 +1303,7 @@
 			show(nearestRing(d), true);
 		}
 		convertOnUnitChange($('.rbs-mm-val', panel), $('.rbs-mm-type', panel), ringToMm);
-		$('.rbs-mm-val', panel).addEventListener('input', function () { userSet = true; fromMm(); });
+		$('.rbs-mm-val', panel).addEventListener('input', function () { chosen.mm = true; fromMm(); });
 		$('.rbs-mm-type', panel).addEventListener('change', fromMm);
 
 		panel.querySelectorAll('.rbs-method').forEach(function (b) {
@@ -1315,7 +1325,7 @@
 			for (var i = 0; i < data.rings.length; i++) { if ('US ' + data.rings[i].us === label) { return i; } }
 			return -1;
 		}, function (i) {
-			userSet = true;
+			chosen.match = true;
 			idx = i; range.value = i;
 			$('.rbs-method[data-m="match"]', panel).click();
 		});
@@ -1325,9 +1335,11 @@
 		drawMatch();
 		if (method === 'mm') { $('.rbs-method[data-m="mm"]', panel).click(); }
 		// After calibration only the "match" view depends on the screen scale.
-		return function () {
+		var redraw = function () {
 			if (!$('.rbs-m-match', panel).classList.contains('rbs-hidden')) { drawMatch(); }
 		};
+		redraw.cancel = tracker.cancel;
+		return redraw;
 	}
 
 	/* ----------------------------------------------------------- bangle */
@@ -1365,12 +1377,14 @@
 		var result = $('.rbs-result', panel);
 
 		var lastBangle = null;
-		var userSet = false; // only results the visitor chose are counted, not the starting size
+		var tracker = resultTracker('bangle');
+		var chosen = { match: false, hand: false, photo: false }; // per method: the starting size is not the visitor's result
 		// extra is only passed by the hand measurement, which does not depend on the screen.
 		// method: 'match' (on screen), 'hand' or 'photo'. Only on-screen matching depends on calibration.
 		function show(b, extra, method) {
 			method = method || (extra === undefined ? 'match' : 'hand');
 			lastBangle = b;
+			var userSet = chosen[method];
 			var ax = method === 'match' && !calibrated;
 			var bangleSizeText = (ax ? 'My approximate bangle size (screen not calibrated) is ' : 'My bangle size is ') + b.label + ' (' + fmt(b.mm) + ' mm inside diameter).';
 			result.innerHTML =
@@ -1392,12 +1406,13 @@
 				rows: [['Indian size', b.label], ['Inside diameter', fmt(b.mm) + ' mm'], ['In centimetres', fmt(b.mm / 10, 2) + ' cm'], ['In inches', fmt(b.inch, 3) + ' in'], ['Inside circumference', fmt(b.mm * Math.PI) + ' mm'], ['Typical fit', b.fit]]
 			});
 			wireSendBack(result);
-			if (userSet) { trackResult('bangle', b.label, b.mm, method, method === 'match' ? (calibrated ? 'yes' : 'no') : 'n/a'); }
+			if (userSet) { tracker.result(b.label, method, method === 'match' ? (calibrated ? 'yes' : 'no') : 'n/a'); } else { tracker.cancel(); }
 			if (fit) { fit.refresh(); }
 		}
 		// No standard size fits: a message instead of a size, so nothing can be saved, shared or compared.
 		function noSize(html) {
 			lastBangle = null;
+			tracker.cancel();
 			result.innerHTML = html;
 			if (fit) { fit.refresh(); }
 		}
@@ -1411,10 +1426,10 @@
 			range.setAttribute('aria-valuetext', 'Size ' + b.label + ', ' + fmt(b.mm) + ' mm');
 			show(b);
 		}
-		range.addEventListener('input', function () { userSet = true; idx = parseInt(range.value, 10); drawMatch(); setStep(root, 3); });
+		range.addEventListener('input', function () { chosen.match = true; idx = parseInt(range.value, 10); drawMatch(); setStep(root, 3); });
 		panel.querySelectorAll('.rbs-m-match .rbs-step').forEach(function (b) {
 			b.addEventListener('click', function () {
-				userSet = true;
+				chosen.match = true;
 				idx = Math.min(data.bangles.length - 1, Math.max(0, idx + parseInt(b.getAttribute('data-d'), 10)));
 				range.value = idx; drawMatch(); setStep(root, 3);
 			});
@@ -1424,12 +1439,10 @@
 			var input = $('.rbs-hand-val', panel);
 			var v = parseFloat(input.value);
 			var u = $('.rbs-hand-unit', panel).value;
-			if (isNaN(v)) { lastBangle = null; result.innerHTML = badNumber(input) ? commaWarning('18.4') : ''; if (fit) { fit.refresh(); } return; }
+			if (isNaN(v)) { noSize(badNumber(input) ? commaWarning('18.4') : ''); return; }
 			var circMm = handToMm(v, u);
 			if (!inRange('hand', circMm)) {
-				lastBangle = null;
-				result.innerHTML = rangeWarning('a hand (10–30 cm / 4–12 in around)', 'cm / inch', looksLikeComma(input, 'hand', circMm), '18.4');
-				if (fit) { fit.refresh(); }
+				noSize(rangeWarning('a hand (10–30 cm / 4–12 in around)', 'cm / inch', looksLikeComma(input, 'hand', circMm), '18.4'));
 				return;
 			}
 			var d = circMm / Math.PI;
@@ -1450,7 +1463,7 @@
 			show(b, '<p class="rbs-note">Your hand circumference ' + fmt(circMm) + ' mm ≈ ' + fmt(d) + ' mm across. The bangle must be at least this wide inside.' + roll + ' Hands are not round, so this is an estimate: if you have a bangle that fits, use "Match a bangle I own" for a better result.</p>');
 		}
 		convertOnUnitChange($('.rbs-hand-val', panel), $('.rbs-hand-unit', panel), handToMm);
-		$('.rbs-hand-val', panel).addEventListener('input', function () { userSet = true; fromHand(); });
+		$('.rbs-hand-val', panel).addEventListener('input', function () { chosen.hand = true; fromHand(); });
 		$('.rbs-hand-unit', panel).addEventListener('change', fromHand);
 
 		panel.querySelectorAll('.rbs-method[data-m]').forEach(function (b) {
@@ -1467,14 +1480,12 @@
 			});
 		});
 		var photo = wirePhoto($('.rbs-m-photo', panel), function (mm, hint) {
-			if (mm === null) { lastBangle = null; result.innerHTML = hint ? '<p class="rbs-fit-res warn">' + hint + '</p>' : ''; if (fit) { fit.refresh(); } return; }
+			if (mm === null) { noSize(hint ? '<p class="rbs-fit-res warn">' + hint + '</p>' : ''); return; }
 			if (mm < 30 || mm > 90) {
-				lastBangle = null;
-				result.innerHTML = '<p class="rbs-fit-res bad">That gives ' + fmt(mm) + ' mm across, which is outside normal bangle sizes. Check that the coin selected matches the coin in the photo and that each circle sits on the right edge.</p>';
-				if (fit) { fit.refresh(); }
+				noSize('<p class="rbs-fit-res bad">That gives ' + fmt(mm) + ' mm across, which is outside normal bangle sizes. Check that the coin selected matches the coin in the photo and that each circle sits on the right edge.</p>');
 				return;
 			}
-			userSet = true;
+			chosen.photo = true;
 			var b = nearestBangleUp(mm - 0.8); // within 0.8 mm of a size counts as that size (photo error is about ±1 mm)
 			var baby = babyBangle(mm - 0.8);
 			if (!b || baby) {
@@ -1490,7 +1501,7 @@
 			for (var i = 0; i < data.bangles.length; i++) { if ('Size ' + data.bangles[i].label === label) { return i; } }
 			return -1;
 		}, function (i) {
-			userSet = true;
+			chosen.match = true;
 			idx = i; range.value = i;
 			$('.rbs-method[data-m="match"]', panel).click();
 		});
@@ -1499,9 +1510,11 @@
 		fit = renderFit(root, 'bangle', function () { return lastBangle ? { label: 'Size ' + lastBangle.label, mm: lastBangle.mm } : null; });
 		drawMatch();
 		// After calibration only the "match" view depends on the screen scale.
-		return function () {
+		var redraw = function () {
 			if (!$('.rbs-m-match', panel).classList.contains('rbs-hidden')) { drawMatch(); }
 		};
+		redraw.cancel = tracker.cancel;
+		return redraw;
 	}
 
 	/* --------------------------------------------------------- bracelet */
@@ -1573,6 +1586,7 @@
 		}
 
 		function mount(m) {
+			if (redraw.cancel) { redraw.cancel(); } // the old tool is gone: drop its pending event
 			body.innerHTML = '';
 			tabs.forEach(function (t) { t.setAttribute('aria-selected', t.getAttribute('data-tab') === m ? 'true' : 'false'); });
 			steps.classList.toggle('rbs-hidden', m === 'bracelet');
