@@ -932,7 +932,7 @@ HTML
 			'faq' => array(
 				array( 'Is the ring sizer widget free?', 'Yes. It is free for personal and commercial websites. We only ask you to keep the small credit line inside the widget.' ),
 				array( 'Does the widget work on mobile?', 'Yes. It is designed for phones first: visitors calibrate with a bank card and then place their ring on the screen.' ),
-				array( 'Does the widget use cookies or track visitors?', 'No. It sets no cookies and loads no analytics. Only the screen calibration is saved in the visitor\'s own browser.' ),
+				array( 'Does the widget use cookies or track visitors?', 'No. It sets no cookies and loads no analytics. The screen calibration, the chosen size system and any sizes or names the visitor saves stay in the visitor\'s own browser.' ),
 				array( 'Can I embed the bangle size calculator?', 'Yes. Use the bangle embed code on this page; it shows Indian bangle sizes from 1.10 to 3.4 with mm and inches.' ),
 			),
 		),
