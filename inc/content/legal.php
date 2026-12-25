@@ -193,7 +193,7 @@ function rbs_legal_pages() {
 <li>Install the <a href="https://tools.google.com/dlpage/gaoptout" rel="nofollow noopener" target="_blank">Google Analytics opt-out browser add-on</a>.</li>
 <li>Block or delete cookies for this site in your browser settings, or use your browser\'s tracking protection or a content blocker. The sizing tools keep working without cookies.</li>
 </ul>
-<p>We do not show a cookie consent banner at the moment, because we do not run advertising yet. Before we show ads, we will add a consent tool so that visitors in the European Economic Area, the UK and Switzerland can accept or refuse analytics and advertising cookies, and this policy will be updated.</p>
+<p>In the European Economic Area, the UK and Switzerland we have switched analytics and advertising cookies off, so Google Analytics does not set or read its cookies there and we do not show a cookie banner. Google still receives basic signals without cookies, such as that a page was opened. Google works out the country from the internet address, so this can be wrong if you use a VPN. Before we show ads, we will add a consent tool that lets visitors in these places accept or refuse cookies, and this policy will be updated.</p>
 
 <h2>4. Advertising</h2>
 <p>This website may display advertising served by Google AdSense or other advertising partners.</p>
@@ -213,7 +213,7 @@ function rbs_legal_pages() {
 <tr><td><code>rbs_people_v1</code>, <code>rbs_ask_name_v1</code> (local storage)</td><td>Sizes you saved and your name for ask links</td><td>Functional, stays on your device</td></tr>
 <tr><td><code>rbs_ask_landing_name</code> (session storage)</td><td>The name from an ask link you opened, for the greeting and the "send my size" button</td><td>Functional, stays on your device, cleared when the tab closes</td></tr>
 <tr><td>CDN security cookie</td><td>Bot and abuse protection</td><td>Strictly necessary</td></tr>
-<tr><td><code>_ga</code>, <code>_ga_&lt;ID&gt;</code> (Google Analytics, up to 2 years)</td><td>Visitor statistics: tells new and returning visitors apart</td><td>Analytics</td></tr>
+<tr><td><code>_ga</code>, <code>_ga_&lt;ID&gt;</code> (Google Analytics, up to 2 years)</td><td>Visitor statistics: tells new and returning visitors apart. Not set in the European Economic Area, the UK and Switzerland</td><td>Analytics</td></tr>
 <tr><td>Advertising cookies (e.g. Google)</td><td>Showing and measuring ads (only once ads are added)</td><td>Marketing, with consent where required</td></tr>
 </tbody>
 </table>

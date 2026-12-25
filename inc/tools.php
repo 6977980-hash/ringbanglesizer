@@ -151,7 +151,7 @@ function rbs_printable_box( $letter, $a4, $svg ) {
 		. '<a class="button" href="' . esc_url( $a4 ) . '" download>Download PDF – A4</a>'
 		. '</p>'
 		. '<p class="rbs-muted">One page, free, no sign-up. Print at <strong>100% / Actual size</strong>.</p>'
-		. '<div class="rbs-table-wrap">' . $svg . '</div>'
+		. '<div class="rbs-table-wrap" tabindex="0" role="region" aria-label="Preview of the printable sheet">' . $svg . '</div>'
 		. '</div>';
 }
 
