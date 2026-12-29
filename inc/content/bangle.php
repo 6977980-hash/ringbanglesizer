@@ -449,7 +449,7 @@ function rbs_bangle_pages() {
 <li>women with large hands, long fingers or prominent knuckles;</li>
 <li>anyone who prefers a loose bangle that slides down towards the hand.</li>
 </ul>
-<p>Searches for "2.10 bangle size" have grown sharply this year, mostly from people checking whether it is bigger or smaller than 2.8. Short answer: one full size bigger, 3.2 mm wider than <a href="/bangle-size/2-8/">2.8</a>.</p>
+<p>Searches for "2.10 bangle size" grew sharply in 2026, mostly from people checking whether it is bigger or smaller than 2.8. Short answer: one full size bigger, 3.2 mm wider than <a href="/bangle-size/2-8/">2.8</a>.</p>
 
 <h2>2.10 for men\'s kada</h2>
 <p>Most men\'s kadas are sold in 2.10, 2.12 and 2.14. Kadas are thick (often 6–12 mm wide and 4–8 mm deep), and a thick ring of metal is harder to push over the knuckles than a thin bangle of the same diameter. If your hand measures near the top of the 2.10 range, choose <a href="/bangle-size/2-12/">2.12</a>. The <a href="/chudi-size-chart/">kada size chart</a> has the full men\'s range.</p>

@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'RBS_VERSION', '0.24.2' );
+define( 'RBS_VERSION', '0.24.3' );
 define( 'RBS_DIR', get_stylesheet_directory() );
 define( 'RBS_URI', get_stylesheet_directory_uri() );
 
@@ -83,11 +83,13 @@ add_filter( 'generate_load_dashicons', '__return_false' );
 /**
  * Purge the LiteSpeed page cache once after each theme release, so cached
  * pages stop pointing at the previous ?ver= of the tool scripts and styles.
+ * Also once when the year changes, so cached footers show the new copyright year.
  */
 add_action( 'init', function () {
-	if ( get_option( 'rbs_purged_version' ) === RBS_VERSION ) {
+	$stamp = RBS_VERSION . '/' . gmdate( 'Y' ); // same clock as the footer year
+	if ( get_option( 'rbs_purged_version' ) === $stamp ) {
 		return;
 	}
-	update_option( 'rbs_purged_version', RBS_VERSION );
+	update_option( 'rbs_purged_version', $stamp );
 	do_action( 'litespeed_purge_all' );
 }, 30 );
