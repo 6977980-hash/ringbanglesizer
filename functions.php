@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'RBS_VERSION', '0.24.3' );
+define( 'RBS_VERSION', '0.24.4' );
 define( 'RBS_DIR', get_stylesheet_directory() );
 define( 'RBS_URI', get_stylesheet_directory_uri() );
 
@@ -84,8 +84,13 @@ add_filter( 'generate_load_dashicons', '__return_false' );
  * Purge the LiteSpeed page cache once after each theme release, so cached
  * pages stop pointing at the previous ?ver= of the tool scripts and styles.
  * Also once when the year changes, so cached footers show the new copyright year.
+ * The purge is a response header, so it is lost in cron and CLI runs (wp-cron.php closes
+ * the response before WordPress loads). Those runs leave it to the next page request.
  */
 add_action( 'init', function () {
+	if ( wp_doing_cron() || 'cli' === PHP_SAPI || headers_sent() ) {
+		return;
+	}
 	$stamp = RBS_VERSION . '/' . gmdate( 'Y' ); // same clock as the footer year
 	if ( get_option( 'rbs_purged_version' ) === $stamp ) {
 		return;
